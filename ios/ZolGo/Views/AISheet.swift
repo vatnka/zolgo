@@ -106,7 +106,7 @@ struct AISettingsSection: View {
             Picker(app.t("aiProv"), selection: Binding(get: { app.ai.kind }, set: { k in
                 app.ai = AIConfig(kind: k); key = KeyStore.get(k); test = nil
             })) {
-                ForEach(AIKind.allCases) { k in Text(k == .apple ? app.t("aiApple") : k == .custom ? app.t("aiCustom") : k.title).tag(k) }
+                ForEach(AIKind.allCases.filter { $0 != .apple || AIAssistant.appleAvailable || app.ai.kind == .apple }) { k in Text(k == .apple ? app.t("aiApple") : k == .custom ? app.t("aiCustom") : k.title).tag(k) }
             }
             if app.ai.kind == .apple && !AIAssistant.appleAvailable {
                 Text(app.t("aiAppleNo")).font(.footnote).foregroundStyle(Theme.warn)

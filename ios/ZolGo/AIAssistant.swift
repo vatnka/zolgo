@@ -37,7 +37,8 @@ enum AIKind: String, Codable, CaseIterable, Identifiable {
 }
 
 struct AIConfig: Codable, Equatable {
-    var kind: AIKind = .apple
+    // Apple Intelligence есть не во всех странах (в Израиле нет) — тогда по умолчанию Gemini
+    var kind: AIKind = AIAssistant.appleAvailable ? .apple : .gemini
     var model: String = ""
     var url: String = ""
     var modelOrDefault: String { model.trimmingCharacters(in: .whitespaces).isEmpty ? kind.defaultModel : model.trimmingCharacters(in: .whitespaces) }

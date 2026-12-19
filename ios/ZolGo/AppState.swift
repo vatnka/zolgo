@@ -269,7 +269,7 @@ final class AppState {
         if let x = d.data(forKey: Keys.cart), let v = try? dec.decode([CartLine].self, from: x) { cart = v }
         if let x = d.data(forKey: Keys.settings), let v = try? dec.decode(TripSettings.self, from: x) { settings = v }
         if let x = d.data(forKey: Keys.home), let v = try? dec.decode(Coordinate.self, from: x) { home = v }
-        if let x = d.data(forKey: Keys.ai), let v = try? dec.decode(AIConfig.self, from: x) { ai = v }
+        if let x = d.data(forKey: Keys.ai), let v = try? dec.decode(AIConfig.self, from: x), v.kind != .apple || AIAssistant.appleAvailable { ai = v }
         if d.object(forKey: Keys.city) != nil || d.data(forKey: Keys.home) != nil { cityId = d.string(forKey: Keys.city) }
     }
 }

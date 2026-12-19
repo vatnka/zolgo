@@ -1,6 +1,6 @@
 #!/bin/sh
 # Собирает ZolGo и ставит на iPhone одной командой.
-# Бесплатная подпись живёт 7 дней — запускайте раз в неделю (или после изменений в коде).
+# Платная подпись живёт год, бесплатная — 7 дней. Запускайте после изменений в коде.
 #
 #   ./ios/reinstall.sh            — первый подключённый iPhone
 #   ./ios/reinstall.sh <UDID>     — конкретный телефон
@@ -52,4 +52,6 @@ echo "3/3 Ставлю на телефон…"
 xcrun devicectl device install app --device "$DEVICE" "$BUILD/Build/Products/Debug-iphoneos/ZolGo.app" >/dev/null
 xcrun devicectl device process launch --device "$DEVICE" app.zolgo.ios >/dev/null 2>&1 \
     || echo "Установлено. Откройте ZolGo на телефоне (если он заблокирован — разблокируйте)."
-echo "Готово: ZolGo установлен, подпись действует 7 дней (до $(date -v+7d '+%d.%m'))."
+UNTIL="$(security cms -D -i "$BUILD/Build/Products/Debug-iphoneos/ZolGo.app/embedded.mobileprovision" 2>/dev/null \
+    | plutil -extract ExpirationDate raw -o - - 2>/dev/null | cut -c1-10)"
+echo "Готово: ZolGo установлен, подпись действует до ${UNTIL:-?}."

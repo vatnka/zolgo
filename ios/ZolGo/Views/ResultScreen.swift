@@ -78,7 +78,13 @@ struct ResultScreen: View {
             Text(app.t("simple")).bold()
             Text(r.altLacks > 0 ? app.t("lacks", r.altLacks) : app.t("more", Int((alt.total - rec.total).rounded())))
                 .foregroundStyle(.secondary)
-            ForEach(alt.stores) { st in StoreBlock(store: st, details: false) }
+            if !alt.missing.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(alt.missing, id: \.self) { Label($0, systemImage: "xmark.circle").font(.subheadline).foregroundStyle(.red) }
+                }
+                Text(app.t("lacksNote")).font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(alt.stores) { st in StoreBlock(store: st, details: true) }
             Button(app.t("choose")) {
                 app.choice = .alt
                 app.path.append(.go)

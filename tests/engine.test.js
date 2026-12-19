@@ -69,4 +69,7 @@ assert.strictEqual(C.iconOf("שום טרי"), "🥦", "שום טרי");
 assert.strictEqual(C.iconOf("תפוח אדמה לבן ארוז"), "🥦", "תפוח אדמה");
 assert.strictEqual(C.iconOf("תפוח עץ גאלה"), "🍎", "תפוח עץ");
 assert.strictEqual(C.iconOf("חטיף תפוחי אדמה"), "🍿", "חטיף");
+assert.strictEqual(E.fixName('תפו"א  למיקרו )ק('), 'תפו"א  למיקרו (ק)');
+assert.strictEqual(E.fixName("קורנית )טימין( )ק("), "קורנית (טימין) (ק)");
+assert.strictEqual(E.fixName("חלב (3%) 1 ל"), "חלב (3%) 1 ל");
 console.log("OK: значки категорий");

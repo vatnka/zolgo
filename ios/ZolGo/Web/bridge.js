@@ -76,7 +76,7 @@ var ZB = (function () {
 
   function load(text) {
     DATA = JSON.parse(text); IDX = {}; SIM = null;
-    DATA.items.forEach(function (x) { IDX[x.b] = x; });
+    DATA.items.forEach(function (x) { x.n0 = x.n; x.n = E.fixName(x.n); IDX[x.b] = x; });
     return info();
   }
   function info() {

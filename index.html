@@ -249,6 +249,7 @@ details>summary{cursor:pointer;color:var(--mute);padding:8px 0}
   /* Данные: сначала реальные (data/prices.json), иначе демо. */
   function get(u) { return fetch(u, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
   get("data/prices.json").catch(function () { return get("data/demo.json"); }).then(function (d) {
+    d.items.forEach(function (x) { x.n = ZolEngine.fixName(x.n); });
     DATA = d; IDX = null; S.cart = S.cart.filter(function (l) { return byCode(l.b); }); render();
   }).catch(function () { render(); });
   render();

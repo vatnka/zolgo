@@ -51,6 +51,14 @@
     for (var j = 0; j < t.length; j++) if (n.indexOf(t[j]) >= 0) return true;
     return false;
   }
+  /* Скобки в названиях из файлов сетей часто стоят зеркально: «תפו"א למיקרו )ק(». Если первая скобка
+     закрывающая — меняем все местами. Только для показа; ключ перевода — исходное название. */
+  function fixName(n) {
+    n = String(n || "");
+    var c = n.indexOf(")"), o = n.indexOf("(");
+    if (c < 0 || (o >= 0 && o < c)) return n;
+    return n.replace(/[()]/g, function (ch) { return ch === "(" ? ")" : "("; });
+  }
   function nShops(it) { return it.p ? Object.keys(it.p).length : 0; }
   function search(items, q, aliases, limit) {
     var raw = String(q || "").trim();
@@ -230,7 +238,7 @@
       altLacks: alt ? alt.missing.length - rec.missing.length : 0, nStores: cand.length };
   }
 
-  var api = { hav: hav, road: road, search: search, tokens: tokens, candidates: candidates, solve: solve, sig: sig, keyOf: keyOf, sizeOf: sizeOf,
+  var api = { hav: hav, road: road, search: search, fixName: fixName, tokens: tokens, candidates: candidates, solve: solve, sig: sig, keyOf: keyOf, sizeOf: sizeOf,
     consts: { ROAD: ROAD, SPEED: SPEED, STORE_MIN: STORE_MIN, COST_KM: COST_KM, HOUR: HOUR, MIN_GAIN: MIN_GAIN } };
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ZolEngine = api;
 })(typeof window !== "undefined" ? window : this);

@@ -45,7 +45,7 @@ jobs:
       # Перевод названий: каким ИИ — задаётся в Settings → Secrets and variables → Actions (подробно в translate.py).
       # Без ключа шаг не падает, просто ничего нового не переводит.
       - name: Перевести названия товаров
-        timeout-minutes: 60
+        timeout-minutes: 140
         continue-on-error: true
         env:
           ZOLGO_AI: ${{ vars.ZOLGO_AI }}
@@ -58,7 +58,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           pip install --quiet anthropic
-          python3 -u translate.py --minutes 45
+          python3 -u translate.py --minutes ${{ vars.ZOLGO_AI_MINUTES || 45 }}
 
       # Фото по штрихкоду из Open Food Facts: раз в неделю вся их выгрузка (~10 мин), в остальные дни
       # немного поштучных запросов для новых товаров. Найденное копится в data/images.json.

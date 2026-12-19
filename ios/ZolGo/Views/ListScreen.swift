@@ -6,6 +6,7 @@ struct ListScreen: View {
     @State private var query = ""
     @State private var hits: [Product] = []
     @State private var showSettings = false
+    @State private var showAI = false
     @State private var finding = false
     @FocusState private var searchFocused: Bool
 
@@ -14,7 +15,15 @@ struct ListScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 dataNote
-                searchField
+                HStack(spacing: 8) {
+                    searchField
+                    Button { showAI = true } label: {
+                        Image(systemName: "sparkles").font(.title3)
+                            .frame(width: 48, height: 48)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                    .accessibilityLabel(app.t("aiBtn"))
+                }
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty { results }
                 Text(app.t("cart")).font(.title3.bold()).padding(.top, 6)
                 if app.cart.isEmpty {
@@ -31,6 +40,7 @@ struct ListScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) { findBar }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
+        .sheet(isPresented: $showAI) { AISheet() }
         .task(id: query) {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }

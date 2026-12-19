@@ -24,6 +24,7 @@ var ZB = (function () {
     });
   }
   /* Главное слово названия (первое значимое слово ключа в порядке названия): «שמפו», «שעועית». */
+  var FRESH = { "🥦": 1, "🍎": 1 };
   function head(it) {
     var w = E.keyOf(it).split("|")[0].split(" ");
     if (!w[0]) return "";
@@ -36,7 +37,8 @@ var ZB = (function () {
     if (!SIM) buildSim();
     var k = E.keyOf(it), w = k.split("|")[0];
     if (!w) return { img: null, sim: false };
-    var u = SIM.full[k] || SIM.kind[w + "|" + k.split("|")[1]] || SIM.head[head(it) + "|" + icon(it)];
+    var ic = icon(it);       // овощи и фрукты по главному слову не подбираем: «картофель» находит чипсы
+    var u = SIM.full[k] || SIM.kind[w + "|" + k.split("|")[1]] || (FRESH[ic] ? "" : SIM.head[head(it) + "|" + ic]);
     return { img: u || null, sim: !!u };
   }
   function loadImg(text) {

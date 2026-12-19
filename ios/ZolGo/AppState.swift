@@ -37,6 +37,7 @@ final class AppState {
     var home = Coordinate(lat: 32.0853, lon: 34.7818)
     var cityId: String? = "tlv"
     var locate: LocateState = .idle
+    var ai = AIConfig() { didSet { if let x = try? JSONEncoder().encode(ai) { UserDefaults.standard.set(x, forKey: Keys.ai) } } }
 
     // результат
     var path: [Route] = []
@@ -138,7 +139,7 @@ final class AppState {
     private func refreshCartTitles() async {
         for i in cart.indices {
             if let p = await Engine.shared.product(cart[i].code) {
-                cart[i].tr = p.t; cart[i].icon = p.i; cart[i].img = p.img; cart[i].sim = p.sim
+                cart[i].tr = p.t ?? (cart[i].aiLang == lang ? cart[i].aiName : nil); cart[i].icon = p.i; cart[i].img = p.img; cart[i].sim = p.sim
             } else if lang == "he" {
                 cart[i].tr = nil
             }
@@ -170,6 +171,34 @@ final class AppState {
         guard !cart.contains(where: { $0.code == p.b }) else { return }
         cart.append(CartLine(code: p.b, name: p.n, size: p.q, query: query, tr: p.t, icon: p.i, img: p.img, sim: p.sim))
         save()
+    }
+    /// ИИ предлагает товары, мы ищем каждый в ценах региона: сначала по ивриту (как в магазине), потом по названию на языке интерфейса.
+    func aiSuggest(_ text: String) async throws -> [AIProposal] {
+        let items = try await AIAssistant.suggest(text, lang: lang, config: ai)
+        var out: [AIProposal] = []
+        for it in items {
+            var p = await search(it.q).first
+            if p == nil, let n = it.name, !n.isEmpty { p = await search(n).first }
+            out.append(AIProposal(item: it, product: p, pick: p != nil && !cart.contains { $0.code == p?.b }))
+        }
+        return out
+    }
+    func addAI(_ list: [AIProposal]) {
+        for x in list where x.pick {
+            guard let p = x.product else { continue }
+            add(p, query: x.item.q)
+            guard let i = cart.firstIndex(where: { $0.code == p.b }) else { continue }
+            cart[i].aiName = x.item.name; cart[i].aiLang = lang
+            if cart[i].tr == nil { cart[i].tr = x.item.name }
+            if let q = x.item.qty, q > 1 { cart[i].qty = min(20, q) }
+            save()
+        }
+    }
+    /// Текст ошибки ИИ на языке интерфейса.
+    func aiMessage(_ e: Error) -> String {
+        if let a = e as? AIError, case .bad(let s) = a { return t("aiErr", s) }
+        if let a = e as? AIError { return t(a.errorDescription ?? "") }
+        return t("aiErr", e.localizedDescription)
     }
     func remove(_ line: CartLine) { cart.removeAll { $0.code == line.code }; save() }
     func setQty(_ line: CartLine, _ qty: Int) { update(line) { $0.qty = min(20, max(1, qty)) } }
@@ -222,7 +251,7 @@ final class AppState {
 
     private enum Keys {
         static let lang = "lang", cart = "cart", settings = "settings", home = "home", city = "cityId"
-        static let region = "priceRegion", stamp = "priceUpdated.", trStamp = "trUpdated."
+        static let region = "priceRegion", stamp = "priceUpdated.", trStamp = "trUpdated.", ai = "aiConfig"
     }
 
     private func save() {
@@ -240,6 +269,7 @@ final class AppState {
         if let x = d.data(forKey: Keys.cart), let v = try? dec.decode([CartLine].self, from: x) { cart = v }
         if let x = d.data(forKey: Keys.settings), let v = try? dec.decode(TripSettings.self, from: x) { settings = v }
         if let x = d.data(forKey: Keys.home), let v = try? dec.decode(Coordinate.self, from: x) { home = v }
+        if let x = d.data(forKey: Keys.ai), let v = try? dec.decode(AIConfig.self, from: x) { ai = v }
         if d.object(forKey: Keys.city) != nil || d.data(forKey: Keys.home) != nil { cityId = d.string(forKey: Keys.city) }
     }
 }

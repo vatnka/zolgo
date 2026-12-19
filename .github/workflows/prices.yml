@@ -73,6 +73,7 @@ jobs:
             git config user.email "github-actions[bot]@users.noreply.github.com"
             for f in data/geocache.json data/translations.json data/images.json; do [ -f "$f" ] && git add "$f"; done
             git commit -m "Обновить координаты, переводы и фото"
+            git pull --rebase --quiet origin main     # пока шла сборка, в main могли появиться новые коммиты
             git push
           fi
 

@@ -118,7 +118,15 @@ def call_openai_compatible(system, user, schema, model, url, key):
             if e.code in (429, 500, 502, 503, 529) and attempt < 4:
                 time.sleep(5 * (attempt + 1) ** 2)
                 continue
-            raise RuntimeError("HTTP %d: %s" % (e.code, e.read()[:300].decode("utf-8", "replace")))
+            msg = "HTTP %d: %s" % (e.code, e.read()[:300].decode("utf-8", "replace"))
+            raise (QuotaError if e.code == 429 else RuntimeError)(msg)
+
+
+class QuotaError(RuntimeError):
+    """ИИ упорно отвечает 429 (лимит исчерпан) даже после повторов."""
+
+
+QUOTA_STOP = 3   # столько пачек подряд упёрлись в лимит — дальше в этой сборке не пробуем
 
 
 def make_caller():
@@ -169,14 +177,23 @@ def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on
     icon_list = icon_list or icons()
     batches = [names[i:i + BATCH] for i in range(0, len(names), BATCH)]
     done, failed, skipped = {}, 0, 0
+    quota = {"row": 0, "stop": False}   # пачки подряд с исчерпанным лимитом
 
     pause = float(os.environ.get("ZOLGO_AI_PAUSE") or "0")   # секунд между пачками (бесплатные тарифы с лимитом в минуту)
 
     def one(batch):
-        if deadline and time.time() > deadline:
+        if quota["stop"] or (deadline and time.time() > deadline):
             return None
         system, user, schema = prompt(batch, langs, icon_list)
-        out = parse(call(system, user, schema), batch, langs, icon_list)
+        try:
+            text = call(system, user, schema)
+        except QuotaError:
+            quota["row"] += 1
+            if quota["row"] >= QUOTA_STOP:
+                quota["stop"] = True
+            raise
+        quota["row"] = 0
+        out = parse(text, batch, langs, icon_list)
         if pause:
             time.sleep(pause)
         return out
@@ -197,7 +214,9 @@ def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on
                 log("   пачка %d: %s" % (n, str(e)[:200]))
             if n % 10 == 0 or n == len(batches):
                 log("   %d/%d пачек, переведено %d" % (n, len(batches), len(done)))
-    if skipped:
+    if skipped and quota["stop"]:
+        log("   лимит ИИ исчерпан: %d пачек отложено до следующей сборки" % skipped)
+    elif skipped:
         log("   время вышло: %d пачек отложено до следующей сборки" % skipped)
     return done, failed
 

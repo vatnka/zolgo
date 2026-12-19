@@ -135,4 +135,14 @@ done, failed = T.translate(["א", "ב"], lambda *a: calls.append(1) or "{}", ico
                            log=lambda *_: None, deadline=_t.time() - 1)
 assert done == {} and failed == 0 and calls == [], (done, failed, calls)
 print("OK deadline")
+# лимит исчерпан: после QUOTA_STOP пачек подряд с 429 остальные не трогаем
+calls, logs = [], []
+def over(*a):
+    calls.append(1)
+    raise T.QuotaError("HTTP 429: quota")
+names = ["n%d" % i for i in range(T.BATCH * 10)]
+done, failed = T.translate(names, over, icon_list=ICONS, workers=1, log=logs.append)
+assert done == {} and failed == T.QUOTA_STOP and len(calls) == T.QUOTA_STOP, (failed, len(calls))
+assert any("лимит ИИ исчерпан: 7" in l for l in logs), logs
+print("OK quota stop")
 print("OK all translate tests")

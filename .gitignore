@@ -1,0 +1,16 @@
+# сгенерированное
+site/
+data/prices.json
+data/prices.*.json
+data/debug_*.html
+ios/ZolGo/Web/prices.json
+# Xcode
+ios/**/xcuserdata/
+ios/**/*.xcuserstate
+DerivedData/
+build/
+# Python, macOS, локальные настройки
+__pycache__/
+*.pyc
+.DS_Store
+.claude/settings.local.json

@@ -1,0 +1,206 @@
+/* ZolGo: расчёт чистой выгоды. Чистая логика без интерфейса: работает и в браузере, и в Node (для тестов). */
+(function (root) {
+  var R = 6371;
+  var ROAD = 1.3;       // коэффициент: дорога длиннее прямой линии
+  var SPEED = 30;       // средняя скорость в городе, км/ч
+  var STORE_MIN = 10;   // минут на покупки в одном магазине
+  var COST_KM = { petrol: 0.6, hybrid: 0.35, ev: 0.25 };  // ₪ за км (ориентир)
+  var HOUR = [20, 40, 70];                                  // ₪ за час: мало / средне / много
+  var MIN_GAIN = 20;    // второй магазин рекомендуем, только если выигрыш не меньше (₪)
+  var MAX_STORES = 8;
+
+  function hav(a, b) {
+    var t = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * t, dLon = (b.lon - a.lon) * t;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function road(a, b) { var km = hav(a, b) * ROAD; return { km: km, min: km / SPEED * 60 }; }
+
+  /* Поисковый запрос -> слова на иврите (через словарь алиасов для ru/ar/en). */
+  function tokens(q, aliases) {
+    var out = [];
+    String(q || "").toLowerCase().split(/\s+/).forEach(function (w) {
+      if (!w) return;
+      out.push(aliases && aliases[w] ? aliases[w] : w);
+    });
+    return out;
+  }
+  function matches(item, toks) {
+    var n = item.n;
+    for (var i = 0; i < toks.length; i++) if (n.indexOf(toks[i]) < 0) return false;
+    return true;
+  }
+  function search(items, q, aliases, limit) {
+    var raw = String(q || "").trim();
+    if (!raw) return [];
+    if (/^\d{6,}$/.test(raw)) return items.filter(function (x) { return x.b === raw; }).slice(0, limit || 20);
+    var toks = tokens(raw, aliases), res = [], first = toks[0];
+    for (var i = 0; i < items.length; i++) if (matches(items[i], toks)) res.push(items[i]);
+    // сначала первое слово названия равно искомому («חלב 3%», а не «חלבה» = халва),
+    // потом искомое отдельным словом где-то в названии, потом название начинается с него, потом остальное; внутри — короче выше
+    function rankOf(n) {
+      var w = n.split(/[\s\d%]+/);
+      if (w[0] === first) return 0;
+      if (w.indexOf(first) > 0) return 1;
+      if (n.indexOf(first) === 0) return 2;
+      return 3;
+    }
+    res.sort(function (a, b) { return rankOf(a.n) - rankOf(b.n) || a.n.length - b.n.length; });
+    return res.slice(0, limit || 20);
+  }
+  /* Размер упаковки из названия («1 ל», «12יחידות», «800ג», «1.43קג»), иначе из поля q. */
+  var SIZE_RE = /(\d+(?:\.\d+)?)\s*(קילוגרם|ק["״]ג|קג|גרם|ג|מיליליטר|מ["״]ל|מל|ליטר|ל|יחידות|יחידה|יח|י)(?![א-ת])/g;
+  function unitKind(u) {
+    if (/קילוגרם|ק["״]?ג|קג/.test(u)) return ["g", 1000];
+    if (/גרם|^ג$/.test(u)) return ["g", 1];
+    if (/מיליליטר|מ["״]ל|מל/.test(u)) return ["ml", 1];
+    if (/ליטר|^ל$/.test(u)) return ["ml", 1000];
+    if (/יח|^י$/.test(u)) return ["u", 1];
+    return null;
+  }
+  function sizeOf(it) {
+    var m; SIZE_RE.lastIndex = 0;
+    while ((m = SIZE_RE.exec(it.n))) { var k = unitKind(m[2]); if (k) return Math.round(parseFloat(m[1]) * k[1]) + k[0]; }
+    var q = /^([\d.]+)\s+\d*\s*(.+)$/.exec(it.q || "");
+    if (q) { var k2 = unitKind(q[2].trim()); if (k2) return Math.round(parseFloat(q[1]) * k2[1]) + k2[0]; }
+    return String(it.q || "");
+  }
+  /* ---- «Тот же товар, любой бренд» ----
+     Сети называют одно и то же по-разному: «חלב מועשר3% כד 2ל» и «חלב 3% בקרטון 2 ליטר»,
+     «ביצים 18יח גדול L» и «ביצים ארוזות 18יח L». Поэтому сравниваем не начало названия, а «ключ»:
+     значимые слова (без брендов, упаковки, единиц) + жирность % + размер яиц + размер упаковки. */
+  var UNITS = toSet("ג גר גרם גרמ ק קג קילו קילוגרם ל ליטר ליט מל מ מיליליטר יח יחי יחידות יחידה י");
+  var FILLER = toSet(
+    // упаковка и общие слова
+    "כד בכד קרטון בקרטון בקבוק בבקבוק שקית בשקית ארוז ארוזה ארוזות ארוזים מארז באריזה פחית גודל שומן מועשר טרי טריות " +
+    "מהדרין כשר בדץ חדש " +
+    // бренды и частные марки (их сравнивать не нужно: режим и так «любой бренд»)
+    "תנובה טרה שטראוס יטבתה בעלז גד הרדוף ברמן אנגל אנגיל אנג'ל דוידוביץ סוגת שופרסל רמי לוי יוחננוף עלית אסם תלמה " +
+    "ויליפוד מטאו נריה תבור ריזל פריניר מעדנות זוגלובק טיבון יכין פרי הגליל מילוטל");
+  var EGG_CLS = { s: "S", m: "M", l: "L", xl: "XL", "בינוני": "M", "בנוני": "M", "בינונית": "M", "בינוניות": "M",
+    "גדול": "L", "גדולה": "L", "גדולות": "L", "גדולים": "L", "לארג": "L", "ענק": "XL", "ענקיות": "XL", "קטן": "S", "קטנות": "S" };
+  function toSet(s) { var o = {}; s.split(/\s+/).forEach(function (w) { if (w) o[w] = 1; }); return o; }
+  function qtyNum(it) { var m = /^([\d.]+)/.exec(it.q || ""); return m ? parseFloat(m[1]) : NaN; }
+  function keyOf(it) {
+    if (it._k) return it._k;
+    var size = sizeOf(it), q = qtyNum(it), sz = parseFloat(size);
+    var txt = it.n.toLowerCase()
+      .replace(/[״"'׳`]/g, "")                         // קוטג' = קוטג, מ"ל = מל
+      .replace(/(\d)\s*%/g, "$1% ")
+      .replace(/(\d)(?=[^\d.%\s])/g, "$1 ")            // 3%בקבוק1ל -> 3% בקבוק 1 ל
+      .replace(/([^\d.\s])(?=\d)/g, "$1 ");
+    var toks = txt.split(/[\s+,\-\/().*:!]+/), words = {}, pct = "", cls = "", clsLatin = "";
+    // названия обрезаны по длине: обрубок из 1–2 букв в конце («… רמ» от «רמי לוי», «… ש») не считаем словом
+    while (toks.length && toks[toks.length - 1] === "") toks.pop();
+    if (toks.length > 1 && /^[א-ת]{1,2}$/.test(toks[toks.length - 1]) && !UNITS[toks[toks.length - 1]]) toks.pop();
+    for (var i = 0; i < toks.length; i++) {
+      var w = toks[i];
+      if (!w) continue;
+      if (/^\d+(\.\d+)?%$/.test(w)) { pct = String(parseFloat(w)); continue; }
+      if (/^\d+(\.\d+)?$/.test(w)) {
+        var v = parseFloat(w);
+        if (UNITS[toks[i + 1]]) { i++; continue; }                          // 750 גרם
+        if (v === q || v === sz || v * 1000 === sz) continue;               // голое «2» в «חלב ... 2» = размер
+        words[w] = 1; continue;                                             // 10 דגנים, אומגה 3
+      }
+      if (UNITS[w] || FILLER[w]) continue;
+      if (/^[a-z]+$/.test(w)) {
+        if (EGG_CLS[w]) { clsLatin = EGG_CLS[w]; continue; }
+        if (w.length >= 4) continue;                                        // латинские бренды: arno, matteo
+      } else if (EGG_CLS[w]) { cls = EGG_CLS[w]; continue; }
+      words[w] = 1;
+    }
+    var sig = Object.keys(words).sort().join(" ");
+    return (it._k = sig + "|" + pct + "|" + (clsLatin || cls) + "|" + size);
+  }
+  function sig(it) { return keyOf(it); }
+  /* Кандидаты для строки списка: «любой» = тот же ключ товара (см. keyOf) и тот же размер упаковки. */
+  function candidates(line, items) {
+    var sel = line.item;
+    if (line.mode !== "any") return [sel];
+    var g = sig(sel), ref = medianPrice(sel);
+    return items.filter(function (x) {
+      if (x === sel) return true;
+      if (sig(x) !== g) return false;
+      // защита от разных упаковок с одинаковым названием (банка и блок, мешок 2 и 10 кг)
+      var p = medianPrice(x);
+      return !(ref > 0 && p > 0) || (p <= ref * PRICE_SPREAD && p >= ref / PRICE_SPREAD);
+    });
+  }
+  var PRICE_SPREAD = 2.5;
+  function medianPrice(it) {
+    if (it._mp !== undefined) return it._mp;
+    var ps = [];
+    for (var k in it.p) if (it.p[k] > 0) ps.push(it.p[k]);
+    ps.sort(function (a, b) { return a - b; });
+    return (it._mp = ps.length ? ps[ps.length >> 1] : 0);
+  }
+  function bestIn(cands, storeId) {
+    var best = null;
+    for (var i = 0; i < cands.length; i++) {
+      var p = cands[i].p[storeId];
+      if (p > 0 && (!best || p < best.price)) best = { price: p, item: cands[i] };
+    }
+    return best;
+  }
+
+  function solve(o) {
+    var s = o.settings, home = o.home;
+    var cand = o.stores.map(function (st) { return { s: st, r: road(home, st) }; })
+      .filter(function (x) { return x.r.km <= s.radiusKm; })
+      .sort(function (a, b) { return a.r.km - b.r.km; }).slice(0, MAX_STORES);
+    if (!cand.length) return { empty: true };
+    var lines = o.cart.map(function (l) { return { l: l, c: candidates(l, o.items, o.aliases) }; });
+    var perKm = COST_KM[s.car] || COST_KM.petrol, hour = HOUR[s.ti];
+
+    function evalSet(idx) {
+      var set = idx.map(function (i) { return cand[i]; });
+      var km, min;
+      if (set.length === 1) { km = 2 * set[0].r.km; min = 2 * set[0].r.min + STORE_MIN; }
+      else { var ab = road(set[0].s, set[1].s); km = set[0].r.km + ab.km + set[1].r.km; min = set[0].r.min + ab.min + set[1].r.min + 2 * STORE_MIN; }
+      var out = set.map(function (x) { return { store: x.s, r: x.r, lines: [], sum: 0 }; });
+      var basket = 0, missing = [];
+      lines.forEach(function (ln) {
+        var bi = -1, bb = null;
+        set.forEach(function (x, k) {
+          var b = bestIn(ln.c, x.s.id);
+          if (b && (!bb || b.price < bb.price)) { bb = b; bi = k; }
+        });
+        if (!bb) { missing.push(ln.l); return; }
+        var cost = bb.price * ln.l.qty;
+        out[bi].lines.push({ line: ln.l, price: bb.price, item: bb.item, cost: cost });
+        out[bi].sum += cost; basket += cost;
+      });
+      var travel = km * perKm + min * hour / 60;
+      return { stores: out.filter(function (x) { return x.lines.length; }), basket: basket, km: km, min: min, travel: travel, total: basket + travel, missing: missing };
+    }
+
+    var singles = cand.map(function (_, i) { return evalSet([i]); });
+    var all = singles.slice();
+    for (var i = 0; i < cand.length; i++) for (var j = i + 1; j < cand.length; j++) all.push(evalSet([i, j]));
+    function rank(a, b) { return a.missing.length - b.missing.length || a.total - b.total; }
+    // для пары, где второй магазин ничего не взял, используется однокорзинный вариант
+    all = all.filter(function (x) { return x.stores.length > 0; });
+    // ни одной позиции нет ни в одном магазине рядом: возвращаем план без магазинов, всё в «не найдено»
+    if (!all.length) return { rec: singles[0], alt: null, base: null, savings: null, altLacks: 0, nStores: cand.length };
+    var best = all.slice().sort(rank)[0];
+    var bestSingle = singles.slice().sort(rank)[0];
+    var rec = best, alt = null;
+    if (best.stores.length > 1) {
+      if (bestSingle.missing.length === best.missing.length && bestSingle.total - best.total < MIN_GAIN) rec = bestSingle;
+      else alt = bestSingle;
+    }
+    // Сравниваем только с магазином, где столько же товаров из списка: иначе «экономия» выходит
+    // за счёт того, что чего-то просто нет. singles уже отсортированы по расстоянию.
+    var base = null;
+    for (var k = 0; k < singles.length; k++) if (singles[k].missing.length === rec.missing.length) { base = singles[k]; break; }
+    return { rec: rec, alt: alt, base: base, savings: base ? Math.max(0, base.total - rec.total) : null,
+      altLacks: alt ? alt.missing.length - rec.missing.length : 0, nStores: cand.length };
+  }
+
+  var api = { hav: hav, road: road, search: search, tokens: tokens, candidates: candidates, solve: solve, sig: sig, keyOf: keyOf, sizeOf: sizeOf,
+    consts: { ROAD: ROAD, SPEED: SPEED, STORE_MIN: STORE_MIN, COST_KM: COST_KM, HOUR: HOUR, MIN_GAIN: MIN_GAIN } };
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.ZolEngine = api;
+})(typeof window !== "undefined" ? window : this);

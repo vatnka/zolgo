@@ -1,0 +1,84 @@
+# Каждый день собирает цены по регионам и публикует их на GitHub Pages.
+# Приложение скачивает оттуда index.json и файл своего региона.
+name: Prices
+
+on:
+  schedule:
+    - cron: "15 5 * * *"     # 05:15 UTC = 07:15 зимой / 08:15 летом по Израилю (полные прайсы сетей уже выложены)
+  workflow_dispatch:          # кнопка «Run workflow» для запуска вручную
+
+permissions:
+  contents: write             # сохранить обновлённый кэш координат магазинов
+  pages: write
+  id-token: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240      # первый запуск дольше: координаты всех магазинов (1 запрос в секунду)
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Проверки
+        run: |
+          python3 tests/test_parser.py
+          python3 tests/test_cerberus.py
+          python3 tests/test_regions.py
+          python3 tests/test_translate.py
+          python3 tests/test_images.py
+
+      - name: Собрать цены по регионам
+        run: python3 build_regions.py
+
+      # Перевод названий: каким ИИ — задаётся в Settings → Secrets and variables → Actions (подробно в translate.py).
+      # Без ключа шаг не падает, просто ничего нового не переводит.
+      - name: Перевести названия товаров
+        timeout-minutes: 60
+        continue-on-error: true
+        env:
+          ZOLGO_AI: ${{ vars.ZOLGO_AI }}
+          ZOLGO_AI_MODEL: ${{ vars.ZOLGO_AI_MODEL }}
+          ZOLGO_AI_URL: ${{ vars.ZOLGO_AI_URL }}
+          ZOLGO_AI_MAX_NEW: ${{ vars.ZOLGO_AI_MAX_NEW }}
+          ZOLGO_AI_KEY: ${{ secrets.ZOLGO_AI_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          pip install --quiet anthropic
+          python3 translate.py
+
+      # Фото по штрихкоду из Open Food Facts: до 3000 новых товаров за день (их лимит), найденное копится.
+      - name: Найти фото товаров
+        timeout-minutes: 50
+        continue-on-error: true
+        run: python3 images.py --minutes 40
+
+      - name: Сохранить кэш координат и переводов
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain data/geocache.json data/translations.json data/images.json)" ]; then
+            git config user.name "zolgo-bot"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            for f in data/geocache.json data/translations.json data/images.json; do [ -f "$f" ] && git add "$f"; done
+            git commit -m "Обновить координаты, переводы и фото"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

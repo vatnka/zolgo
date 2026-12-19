@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ZolGo · זולגו</title>
+<meta name="claude:search" content="ZolGo: a working prototype of a grocery savings app for Israel. You build a shopping list, and it picks one or two supermarkets, subtracting fuel and travel time for your car type and chosen radius, then opens each store in Waze. Works in Hebrew, Russian, Arabic and English with right-to-left layout. Demo data only.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12263A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#F4F7FA;--card:#fff;--ink:#12263A;--mute:#5B6B7C;--line:#DCE3EA;--acc:#0B8A5F;--accfg:#fff;--soft:#E4F4EE;--warn:#B45309}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1722;--card:#16222F;--ink:#E8EEF4;--mute:#93A3B4;--line:#263444;--acc:#3CCB97;--accfg:#06241A;--soft:#13342B;--warn:#F5B15C}}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:Rubik,"Segoe UI",Arial,sans-serif;font-size:16px;line-height:1.45}
+#app{max-width:480px;margin:0 auto;padding:16px 16px 110px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.brand{display:flex;gap:12px;align-items:center}
+h1{font-size:22px;margin:0;font-weight:700}
+h2{font-size:15px;margin:18px 0 8px;font-weight:500;color:var(--mute)}
+select,input[type=search]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+input[type=search]{width:100%;padding:12px 14px}
+select{padding:6px 8px;border-radius:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.btn{display:block;width:100%;font:inherit;font-weight:500;text-align:center;text-decoration:none;color:var(--accfg);background:var(--acc);border:0;border-radius:12px;padding:14px;cursor:pointer;min-height:44px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn+.btn,a.btn+a.btn{margin-top:8px}
+.bar{position:fixed;inset:auto 0 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
+.bar>div{max-width:480px;margin:0 auto}
+.seg{display:flex;gap:6px;margin:6px 0 12px}
+.seg button{flex:1;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 6px;cursor:pointer;min-height:44px}
+.seg button[aria-pressed=true]{background:var(--soft);border-color:var(--acc);font-weight:500}
+details>summary{cursor:pointer;color:var(--mute);padding:8px 0}
+.big{font-size:56px;font-weight:700;line-height:1;color:var(--acc)}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:6px 0}
+.row+.row{border-top:1px solid var(--line)}
+.store{padding:10px 0}.store+.store{border-top:1px solid var(--line)}
+.tag{display:inline-block;font-size:12px;background:var(--soft);color:var(--acc);border-radius:6px;padding:2px 8px}
+.note{font-size:12px;color:var(--mute);margin:0 0 10px}
+.note.warn{color:var(--warn)}
+.res{display:block;width:100%;text-align:start;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;cursor:pointer;min-height:44px}
+.link{font:inherit;font-size:13px;color:var(--mute);background:none;border:0;text-decoration:underline;cursor:pointer;padding:8px 4px;min-height:36px}
+.gone{text-decoration:line-through;color:var(--mute)}
+.qty{display:inline-flex;align-items:center;gap:6px}
+.qty button{width:36px;height:36px;font:inherit;font-size:18px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.mini{font-size:13px;color:var(--mute)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="i18n.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+  var L = window.ZOL_L, RTL = window.ZOL_RTL, AL = window.ZOL_ALIASES, CITIES = window.ZOL_CITIES, E = window.ZolEngine;
+  var DATA = { items: [], stores: [], demo: true };
+  var S = { lang: null, scr: "list", q: "", cart: [], car: "petrol", ti: 1, radius: 7, home: { lat: CITIES[0].lat, lon: CITIES[0].lon }, cityId: "tlv",
+    res: null, ch: "rec", un: {}, loc: "", focus: false, ready: false, setOpen: false };
+
+  function load() { try { var j = JSON.parse(localStorage.getItem("zolgo") || "{}"); for (var k in j) if (k in S && k !== "res") S[k] = j[k]; } catch (e) {} }
+  function save() { try { localStorage.setItem("zolgo", JSON.stringify({ lang: S.lang, cart: S.cart, car: S.car, ti: S.ti, radius: S.radius, home: S.home, cityId: S.cityId })); } catch (e) {} }
+  function fq(q) {   // «439.00 100 גרם» -> «439 גרם», «1.00 1ליטר» -> «1 ליטר»
+    var m = /^([\d.]+)\s+\d*\s*(.+)$/.exec(q || ""); if (!m) return q || "";
+    var a = parseFloat(m[1]); return (a % 1 ? String(Math.round(a * 100) / 100) : String(a)) + " " + m[2].trim();
+  }
+  function wazeUrl(st) {   // точные координаты: по ним; приблизительные: поиск по названию и адресу
+    if (st.approx) return "https://waze.com/ul?q=" + encodeURIComponent([st.name, st.address, st.city].filter(function (x) { return x && !/^\d+$/.test(x); }).join(" ")) + "&navigate=yes";
+    return "https://waze.com/ul?ll=" + st.lat + "," + st.lon + "&navigate=yes";
+  }
+  function esc(x) { return String(x == null ? "" : x).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function t(k, v) { var x = (L[S.lang] && L[S.lang][k]) || L.en[k] || k; return v != null ? x.replace("{n}", v).replace("{d}", v) : x; }
+  function money(n, d) { return "<bdi>" + n.toFixed(d || 0) + " ₪</bdi>"; }
+  var navLang = (navigator.language || "he").slice(0, 2);
+  load();
+  if (!S.lang) S.lang = L[navLang] ? navLang : "he";   // язык телефона; если его нет в списке, иврит
+
+  function logo(s) {
+    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" style="fill:var(--ink)"/><path d="M17 19H47L17 45H47" fill="none" style="stroke:var(--bg)" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="47" cy="45" r="6" fill="#3CCB97"/></svg>';
+  }
+  function seg(key, opts, cur) {
+    return '<div class="seg" role="group">' + opts.map(function (o) {
+      return '<button data-a="' + key + '" data-v="' + o[0] + '" aria-pressed="' + (String(cur) === String(o[0])) + '">' + esc(o[1]) + '</button>'; }).join("") + '</div>';
+  }
+  function cityName(c) { return c.n[S.lang] || c.n.en; }
+
+  function render() {
+    var d = document.documentElement; d.lang = S.lang; d.dir = RTL[S.lang] ? "rtl" : "ltr";
+    var h = '<header><div class="brand">' + logo(44) + '<div><h1>' + esc(t("title")) + '</h1><div class="mute">' + esc(t("tag")) + '</div></div></div>' +
+      '<select aria-label="Language" data-a="lang">' + Object.keys(L).map(function (k) { return '<option value="' + k + '"' + (k === S.lang ? " selected" : "") + '>' + esc(L[k].n) + '</option>'; }).join("") + '</select></header>';
+    h += S.scr === "list" ? rList() : S.scr === "res" ? rRes() : rGo();
+    document.getElementById("app").innerHTML = h;
+    if (S.focus) { var q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  }
+
+  function dataNote() {
+    if (DATA.demo) return '<p class="note warn">' + esc(t("demo")) + '</p>';
+    return '<p class="note">' + esc(t("real", String(DATA.updated || "").slice(0, 16).replace("T", " "))) + '</p>';
+  }
+  function rList() {
+    var res = S.q.trim() ? E.search(DATA.items, S.q, AL, 12) : [];
+    var h = dataNote();
+    h += '<input id="q" type="search" data-a="q" placeholder="' + esc(t("search")) + '" value="' + esc(S.q) + '" aria-label="' + esc(t("search")) + '">';
+    if (S.q.trim()) {
+      h += res.length ? res.map(function (it) {
+        var pr = Object.keys(it.p).map(function (k) { return it.p[k]; }); var mn = pr.length ? Math.min.apply(null, pr) : 0;
+        return '<button class="res" data-a="add" data-b="' + esc(it.b) + '"><div>' + esc(it.n) + '</div><div class="mini">' + esc([it.m, fq(it.q)].filter(Boolean).join(" · ")) + (mn ? ' · ' + money(mn, 2) : '') + '</div></button>';
+      }).join("") : '<p class="mute">' + esc(t("noRes")) + '</p>';
+    }
+    h += '<h2>' + esc(t("cart")) + '</h2>';
+    if (!S.cart.length) h += '<p class="mute">' + esc(t("cartEmpty")) + '</p>';
+    S.cart.forEach(function (l, i) {
+      var it = byCode(l.b);
+      h += '<div class="card" style="padding:12px"><div class="row" style="padding-top:0"><span>' + esc(it ? it.n : l.b) + '</span><button class="link" data-a="del" data-i="' + i + '" aria-label="remove">✕</button></div>' +
+        '<div class="mini">' + esc(it ? [it.m, fq(it.q)].filter(Boolean).join(" · ") : "") + '</div>' +
+        '<div class="row" style="padding-bottom:0"><span class="qty"><button data-a="dec" data-i="' + i + '" aria-label="−">−</button><b>' + l.qty + '</b><button data-a="inc" data-i="' + i + '" aria-label="+">+</button></span>' +
+        '<button class="link" data-a="mode" data-i="' + i + '">' + esc(t(l.mode === "any" ? "any" : "exact")) + '</button></div></div>';
+    });
+    h += '<details data-a="set" style="margin-top:16px"' + (S.setOpen ? " open" : "") + '><summary>' + esc(t("prof")) + '</summary><div style="margin-top:8px">' +
+      '<div class="mute">' + esc(t("home")) + '</div>' +
+      '<button class="btn ghost" data-a="locate" style="margin:6px 0">' + esc(S.loc === "busy" ? t("locating") : t("locate")) + '</button>' +
+      (S.loc === "fail" ? '<p class="note warn">' + esc(t("locFail")) + '</p>' : '') +
+      '<div class="mute" style="margin-top:6px">' + esc(t("city")) + '</div>' +
+      '<select data-a="city" style="width:100%;margin:6px 0 12px;padding:10px"><option value="">—</option>' + CITIES.map(function (c) { return '<option value="' + c.id + '"' + (S.cityId === c.id ? " selected" : "") + '>' + esc(cityName(c)) + '</option>'; }).join("") + '</select>' +
+      '<div class="mute">' + esc(t("radius")) + '</div>' + seg("radius", [[3, t("r3") + " · 3"], [7, t("r7") + " · 7"], [15, t("r15") + " · 15"]], S.radius) +
+      '<div class="mute">' + esc(t("car")) + '</div>' + seg("car", [["petrol", t("petrol")], ["hybrid", t("hybrid")], ["ev", t("ev")]], S.car) +
+      '<div class="mute">' + esc(t("time")) + '</div>' + seg("ti", [[0, t("low")], [1, t("med")], [2, t("high")]], S.ti) +
+      '</div></details>';
+    h += '<div class="bar"><div><button class="btn" data-a="find"' + (S.cart.length ? "" : " disabled") + '>' + esc(t("find")) + '</button></div></div>';
+    return h;
+  }
+
+  var IDX = null;
+  function byCode(b) { if (!IDX) { IDX = {}; DATA.items.forEach(function (x) { IDX[x.b] = x; }); } return IDX[b]; }
+  function cartLines() { return S.cart.map(function (l) { return { query: l.query, item: byCode(l.b), mode: l.mode, qty: l.qty, key: l.b }; }).filter(function (l) { return l.item; }); }
+  function calc() {
+    S.res = E.solve({ cart: cartLines(), items: DATA.items, stores: DATA.stores, aliases: AL, home: S.home, settings: { radiusKm: S.radius, car: S.car, ti: S.ti } });
+  }
+  function storeBlock(o, det) {
+    return o.stores.map(function (x) {
+      return '<div class="store"><div class="row"><b>' + esc(x.store.name) + ' <span class="mini">' + esc([(DATA.chains || {})[x.store.chain] || "", x.store.city && !/^\d+$/.test(x.store.city) && x.store.name.indexOf(x.store.city) < 0 ? x.store.city : ""].filter(Boolean).join(" · ")) + '</span>' + '</b><span>' + money(x.sum) + '</span></div>' +
+        '<div class="mute">' + esc(t("items", x.lines.length)) + ' · ' + esc(t("km", x.r.km.toFixed(1))) + '</div>' +
+        (det ? '<details><summary>' + esc(t("det")) + '</summary>' + x.lines.map(function (ln) {
+          return '<div class="row"><span>' + esc(ln.item.n) + ' <span class="mini">' + esc(ln.item.m || "") + (ln.line.qty > 1 ? " ×" + ln.line.qty : "") + '</span></span><span>' + money(ln.cost, 2) + '</span></div>'; }).join("") + '</details>' : '') + '</div>';
+    }).join("");
+  }
+  function rRes() {
+    var r = S.res;
+    var h = '<button class="link" data-a="back">' + esc(t("back")) + '</button>';
+    if (!r || r.empty) return h + '<div class="card"><b>' + esc(t("nostores")) + '</b><div class="mute">' + esc(t("expand")) + '</div></div>';
+    var o = r.rec, sv = r.savings;
+    if (!o.stores.length) return h + '<div class="card">' + missBlock(o) + '<div class="mute">' + esc(t("expand")) + '</div></div>';
+    var head = sv === null
+      ? '<div class="mute" style="margin:12px 0 4px">' + esc(t("split")) + '</div>'
+      : '<div class="big" style="margin:12px 0 4px">' + (sv >= 1 ? money(sv) : "0") + '</div><div class="mute">' + esc(sv >= 1 ? t("saveSub") : t("none")) + '</div>';
+    h += '<div class="card"><span class="tag">' + esc(t("rec")) + '</span>' + head +
+      '<div style="margin-top:14px">' + storeBlock(o, true) + '</div>' +
+      '<div class="mute" style="margin-top:8px">' + esc(t("basket")) + ' ' + money(o.basket) + ' · ' + esc(t("travel")) + ' ' + money(o.travel) + ' · ' + esc(t("km", o.km.toFixed(0))) + ' · ' + esc(t("min", Math.round(o.min))) + '</div>' +
+      '<div class="note" style="margin-top:6px">' + esc(t("est")) + '</div>' + missBlock(o) + '</div>';
+    if (r.alt) h += '<div class="card"><b>' + esc(t("simple")) + '</b><div class="mute" style="margin:4px 0 8px">' + esc(r.altLacks > 0 ? t("lacks", r.altLacks) : t("more", Math.round(r.alt.total - o.total))) + '</div>' + storeBlock(r.alt, false) + '<button class="btn ghost" data-a="pick" style="margin-top:8px">' + esc(t("choose")) + '</button></div>';
+    h += '<div class="bar"><div><button class="btn" data-a="go">' + esc(t("go")) + '</button></div></div>';
+    return h;
+  }
+  function missBlock(o) {
+    if (!o.missing.length) return "";
+    return '<div style="margin-top:10px"><b>' + esc(t("miss")) + '</b>' + o.missing.map(function (l) { var it = byCode(l.key); return '<div class="row">' + esc(it ? it.n : l.key) + '</div>'; }).join("") + '</div>';
+  }
+  function rGo() {
+    var r = S.res; var o = S.ch === "alt" && r.alt ? r.alt : r.rec;
+    var ord = o.stores.slice().sort(function (a, b) { return a.r.km - b.r.km; });
+    var h = '<button class="link" data-a="res">' + esc(t("back")) + '</button>';
+    ord.forEach(function (x, n) {
+      var st = x.store;
+      h += '<div class="card"><span class="tag">' + esc(t("stop", n + 1)) + '</span><h2 style="margin:8px 0 4px;color:var(--ink);font-size:18px;font-weight:700">' + esc(st.name) + '</h2>' +
+        '<div class="mute">' + esc([/^\d+$/.test(st.city || "") ? "" : st.city, st.approx ? t("approx") : "", t("km", x.r.km.toFixed(1)), t("min", Math.round(x.r.min))].filter(Boolean).join(" · ")) + '</div><div style="margin:10px 0">' +
+        x.lines.map(function (ln) {
+          var k = st.id + "|" + ln.line.key, u = S.un[k];
+          return '<div class="row"><span class="' + (u ? "gone" : "") + '">' + esc(ln.item.n) + ' <bdi class="mini">' + ln.price.toFixed(2) + ' ₪' + (ln.line.qty > 1 ? " ×" + ln.line.qty : "") + '</bdi></span><button class="link" data-a="un" data-k="' + esc(k) + '">' + esc(u ? t("undo") : t("no")) + '</button></div>';
+        }).join("") + '</div>' +
+        '<a class="btn" target="_blank" rel="noopener" href="' + wazeUrl(st) + '">' + esc(t("waze")) + '</a></div>';
+    });
+    if (ord.length > 1) {
+      var pts = ord.map(function (x) { return x.store.lat + "," + x.store.lon; });
+      h += '<a class="btn ghost" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + pts[pts.length - 1] + '&waypoints=' + pts.slice(0, -1).join("%7C") + '">' + esc(t("gm")) + '</a>';
+    }
+    return h;
+  }
+
+  /* «Нет в наличии»: пересчитать без этого товара в этом магазине. */
+  function recalcWithout() {
+    var un = S.un, saved = DATA.stores, items = DATA.items;
+    var patched = items.map(function (it) { return it; });
+    var stripped = {};
+    Object.keys(un).forEach(function (k) { if (un[k]) { var p = k.split("|"); (stripped[p[0]] = stripped[p[0]] || {})[p[1]] = true; } });
+    var clone = items.map(function (it) {
+      var np = {}; for (var sid in it.p) np[sid] = it.p[sid];
+      return { b: it.b, n: it.n, m: it.m, q: it.q, u: it.u, p: np };
+    });
+    var idx = {}; clone.forEach(function (x) { idx[x.b] = x; });
+    // «нет в наличии» относится ко всей позиции: в режиме «любой бренд» убираем из магазина все подходящие варианты
+    S.cart.forEach(function (l) {
+      var orig = byCode(l.b); if (!orig) return;
+      var cands = E.candidates({ item: orig, mode: l.mode }, items);
+      Object.keys(stripped).forEach(function (sid) {
+        if (stripped[sid][l.b]) cands.forEach(function (c) { if (idx[c.b]) delete idx[c.b].p[sid]; });
+      });
+    });
+    var lines = cartLines().map(function (l) { return { query: l.query, item: idx[l.item.b], mode: l.mode, qty: l.qty, key: l.key }; });
+    S.res = E.solve({ cart: lines, items: clone, stores: saved, aliases: AL, home: S.home, settings: { radiusKm: S.radius, car: S.car, ti: S.ti } });
+    S.ch = "rec";
+  }
+
+  document.addEventListener("toggle", function (e) { if (e.target.dataset && e.target.dataset.a === "set") S.setOpen = e.target.open; }, true);
+  document.addEventListener("input", function (e) { if (e.target.dataset.a === "q") { S.q = e.target.value; S.focus = true; render(); } });
+  document.addEventListener("change", function (e) {
+    var a = e.target.dataset.a;
+    if (a === "lang") { S.lang = e.target.value; S.focus = false; save(); render(); }
+    if (a === "city") { var c = CITIES.filter(function (x) { return x.id === e.target.value; })[0]; if (c) { S.home = { lat: c.lat, lon: c.lon }; S.cityId = c.id; S.loc = ""; save(); S.focus = false; render(); } }
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-a]"); if (!b || b.tagName === "SELECT" || b.tagName === "INPUT" || b.tagName === "DETAILS") return;
+    var a = b.dataset.a, i = +b.dataset.i, y = window.scrollY; S.focus = false;
+    if (a === "add") { var it = byCode(b.dataset.b); if (it && !S.cart.some(function (l) { return l.b === it.b; })) S.cart.push({ b: it.b, query: S.q.trim(), mode: "any", qty: 1 }); S.q = ""; }
+    else if (a === "del") S.cart.splice(i, 1);
+    else if (a === "inc") S.cart[i].qty = Math.min(20, S.cart[i].qty + 1);
+    else if (a === "dec") S.cart[i].qty = Math.max(1, S.cart[i].qty - 1);
+    else if (a === "mode") S.cart[i].mode = S.cart[i].mode === "any" ? "exact" : "any";
+    else if (a === "radius") S.radius = +b.dataset.v;
+    else if (a === "car") S.car = b.dataset.v;
+    else if (a === "ti") S.ti = +b.dataset.v;
+    else if (a === "find") { S.un = {}; S.ch = "rec"; calc(); S.scr = "res"; y = 0; }
+    else if (a === "back") S.scr = "list";
+    else if (a === "res") S.scr = "res";
+    else if (a === "pick") { S.ch = "alt"; S.scr = "go"; y = 0; }
+    else if (a === "go") { S.ch = "rec"; S.scr = "go"; y = 0; }
+    else if (a === "un") { S.un[b.dataset.k] = !S.un[b.dataset.k]; recalcWithout(); S.scr = "res"; y = 0; }
+    else if (a === "locate") {
+      if (!navigator.geolocation) { S.loc = "fail"; }
+      else { S.loc = "busy"; navigator.geolocation.getCurrentPosition(function (p) { S.home = { lat: p.coords.latitude, lon: p.coords.longitude }; S.cityId = ""; S.loc = "ok"; save(); render(); }, function () { S.loc = "fail"; render(); }, { timeout: 10000 }); }
+    }
+    save(); render(); window.scrollTo(0, y);
+  });
+
+  /* Данные: сначала реальные (data/prices.json), иначе демо. */
+  function get(u) { return fetch(u, { cache: "no-cache" }).then(function (r) { if (!r.ok) throw new Error(u); return r.json(); }); }
+  get("data/prices.json").catch(function () { return get("data/demo.json"); }).then(function (d) {
+    DATA = d; IDX = null; S.cart = S.cart.filter(function (l) { return byCode(l.b); }); render();
+  }).catch(function () { render(); });
+  render();
+  if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
+})();
+</script>
+</body>
+</html>

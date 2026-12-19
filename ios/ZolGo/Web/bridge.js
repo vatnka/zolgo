@@ -11,7 +11,7 @@ var ZB = (function () {
   /* Фото товара: своё по штрихкоду; нет — фото такого же товара другого бренда (тот же вид и размер,
      см. keyOf в engine.js); нет и такого — того же вида любого размера. sim = true, если фото не его. */
   function buildSim() {
-    SIM = { full: {}, kind: {} };
+    SIM = { full: {}, kind: {}, head: {} };
     var best = {};
     DATA.items.forEach(function (it) {
       var u = IMG[it.b]; if (!u) return;
@@ -19,14 +19,24 @@ var ZB = (function () {
       if (!w) return;
       if (!SIM.full[k] || n > best[k]) { SIM.full[k] = u; best[k] = n; }
       if (!SIM.kind[kind] || n > best["~" + kind]) { SIM.kind[kind] = u; best["~" + kind] = n; }
+      var h = head(it) + "|" + icon(it);      // то же главное слово и та же категория (помада ≠ кофе L'Or)
+      if (h && (!SIM.head[h] || n > best["^" + h])) { SIM.head[h] = u; best["^" + h] = n; }
     });
+  }
+  /* Главное слово названия (первое значимое слово ключа в порядке названия): «שמפו», «שעועית». */
+  function head(it) {
+    var w = E.keyOf(it).split("|")[0].split(" ");
+    if (!w[0]) return "";
+    var n = it.n.replace(/["״׳']/g, ""), best = "", pos = 1e9;
+    w.forEach(function (x) { var i = n.indexOf(x); if (i >= 0 && i < pos && x.length > 2) { pos = i; best = x; } });
+    return best;
   }
   function photo(it) {
     if (IMG[it.b]) return { img: IMG[it.b], sim: false };
     if (!SIM) buildSim();
     var k = E.keyOf(it), w = k.split("|")[0];
     if (!w) return { img: null, sim: false };
-    var u = SIM.full[k] || SIM.kind[w + "|" + k.split("|")[1]];
+    var u = SIM.full[k] || SIM.kind[w + "|" + k.split("|")[1]] || SIM.head[head(it) + "|" + icon(it)];
     return { img: u || null, sim: !!u };
   }
   function loadImg(text) {

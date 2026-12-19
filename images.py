@@ -9,10 +9,12 @@
 приложение само покажет фото похожего (того же вида и размера, другой бренд) с пометкой «похожее»,
 а если и такого нет — значок категории.
 
-Open Food Facts просит не больше 100 запросов в минуту, поэтому за один запуск проверяем до --max-new
-штрихкодов (по умолчанию 3000, около 35 минут), начиная с самых ходовых. Результат копится в
-data/images.json: найденное не спрашиваем снова, ненайденное перепроверяем раз в 30 дней
-(база пополняется: любой может сфотографировать товар в приложении Open Food Facts).
+Два способа, оба копят результат в data/images.json:
+  1. Общая выгрузка базы (раз в неделю, или --bulk): сжатый файл ~1.6 ГБ читается потоком, без записи на диск,
+     и из него берутся фото всех наших штрихкодов разом. Около 10 минут на серверах GitHub.
+  2. Поштучные запросы к API для новых штрихкодов между выгрузками. API пропускает лишь ~15–20 запросов
+     в минуту, поэтому за день проверяем немного (--max-new, по умолчанию 300).
+Ненайденное перепроверяем раз в 30 дней (база пополняется: любой может сфотографировать товар).
 """
 import argparse, glob, json, os, re, sys, time
 import urllib.request, urllib.error
@@ -22,6 +24,52 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 API = "https://world.openfoodfacts.org/api/v2/product/%s?fields=image_front_small_url,image_small_url"
 UA = "ZolGo/0.1 (grocery price comparison; github.com)"
 RECHECK_DAYS = 30
+BULK_URL = "https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz"
+BULK_DAYS = 7
+
+
+def norm(code):
+    """Сети иногда отрезают ведущие нули штрихкода, Open Food Facts иногда добавляет: сравниваем без них."""
+    return code.lstrip("0")
+
+
+def bulk(codes, cache, url=BULK_URL, opener=urllib.request.urlopen, today=None, log=print):
+    """Читает общую выгрузку (TSV в gzip) потоком и записывает фото для наших штрихкодов.
+    Чего нет в выгрузке — помечаем «нет фото» (перепроверим через 30 дней)."""
+    import gzip, io
+    today = (today or date.today()).isoformat()
+    want = {norm(c): c for c in codes}
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    found, rows = 0, 0
+    with opener(req, timeout=120) as resp:
+        text = io.TextIOWrapper(gzip.GzipFile(fileobj=resp), encoding="utf-8", errors="replace", newline="\n")
+        head = text.readline().rstrip("\n").split("\t")
+        ic, iu = head.index("code"), head.index("image_small_url")
+        for line in text:
+            rows += 1
+            tab = line.find("\t")
+            c = want.get(norm(line[:tab]))
+            if c is None:
+                continue
+            f = line.rstrip("\n").split("\t")
+            u = f[iu] if len(f) > iu else ""
+            if u:
+                cache[c] = {"u": u, "d": today}
+                found += 1
+            if rows % 1000000 == 0:
+                log("   прочитано %d строк, найдено фото %d" % (rows, found))
+    for c in codes:
+        if not cache.get(c, {}).get("u"):
+            cache[c] = {"u": "", "d": today}
+    cache["_bulk"] = {"u": "", "d": today}
+    return rows, found
+
+
+def bulk_due(cache, today):
+    try:
+        return (today - date.fromisoformat(cache.get("_bulk", {}).get("d", "2000-01-01"))).days >= BULK_DAYS
+    except ValueError:
+        return True
 
 
 def region_files(site):
@@ -133,15 +181,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--site", default=os.path.join(HERE, "site"))
     ap.add_argument("--cache", default=os.path.join(HERE, "data", "images.json"))
-    ap.add_argument("--max-new", type=int, default=3000)
-    ap.add_argument("--minutes", type=float, default=40)
+    ap.add_argument("--max-new", type=int, default=300, help="поштучных запросов к API за запуск")
+    ap.add_argument("--minutes", type=float, default=20)
+    ap.add_argument("--bulk", action="store_true", help="прочитать общую выгрузку сейчас (иначе раз в неделю)")
+    ap.add_argument("--no-bulk", action="store_true", help="без общей выгрузки (только API)")
     a = ap.parse_args()
 
     cache = json.load(open(a.cache, encoding="utf-8")) if os.path.exists(a.cache) else {}
     today = date.today()
     codes = wanted(a.site)
-    todo = [c for c in codes if due(cache.get(c), today)][:a.max_new]
-    print("Штрихкодов: %d, с фото: %d, проверить сейчас: %d" % (len(codes), sum(1 for c in codes if cache.get(c, {}).get("u")), len(todo)))
 
     def save():
         os.makedirs(os.path.dirname(a.cache), exist_ok=True)
@@ -149,6 +197,17 @@ def main():
         json.dump(cache, open(tmp, "w", encoding="utf-8"), sort_keys=True, separators=(",", ":"))
         os.replace(tmp, a.cache)
 
+    if not a.no_bulk and (a.bulk or bulk_due(cache, today)):
+        print("Читаю общую выгрузку Open Food Facts…")
+        try:
+            rows, found = bulk(codes, cache, today=today)
+            save()
+            print("Выгрузка: %d товаров в базе, фото для наших: %d" % (rows, found))
+        except Exception as e:  # noqa: BLE001 — не скачалось: обойдёмся API, попробуем в следующий раз
+            print("Выгрузку прочитать не удалось: %s" % str(e)[:200])
+
+    todo = [c for c in codes if due(cache.get(c), today)][:a.max_new]
+    print("Штрихкодов: %d, с фото: %d, проверить через API: %d" % (len(codes), sum(1 for c in codes if cache.get(c, {}).get("u")), len(todo)))
     if todo:
         n, found = check(todo, cache, minutes=a.minutes, save=save)
         save()

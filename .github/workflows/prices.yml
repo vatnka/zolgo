@@ -59,11 +59,12 @@ jobs:
           pip install --quiet anthropic
           python3 translate.py
 
-      # Фото по штрихкоду из Open Food Facts: до 3000 новых товаров за день (их лимит), найденное копится.
+      # Фото по штрихкоду из Open Food Facts: раз в неделю вся их выгрузка (~10 мин), в остальные дни
+      # немного поштучных запросов для новых товаров. Найденное копится в data/images.json.
       - name: Найти фото товаров
-        timeout-minutes: 50
+        timeout-minutes: 45
         continue-on-error: true
-        run: python3 images.py --minutes 40
+        run: python3 images.py --minutes 15
 
       - name: Сохранить кэш координат и переводов
         if: always()

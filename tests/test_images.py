@@ -73,4 +73,29 @@ with tempfile.TemporaryDirectory() as site:
     assert d["img"] == {"7290000000001": "http://img/1.200.jpg"} and "CC BY-SA" in d["src"]
     assert index["regions"][0]["img"]["n"] == 1 and index["regions"][0]["img"]["file"] == "regions/bsh.img.json"
 print("OK region photo files + index")
+# 4. общая выгрузка: потоком из gzip, ведущие нули, «нет фото» для отсутствующих, отметка даты
+import gzip
+tsv = "code\tproduct_name\timage_url\timage_small_url\textra\n" \
+      "7290000000001\tmilk\thttp://img/1.jpg\thttp://img/1.200.jpg\tx\n" \
+      "0729000000007\tno photo\t\t\tx\n" \
+      "0012345678905\tpadded\thttp://img/p.jpg\thttp://img/p.200.jpg\tx\n" \
+      "9999999999999\tforeign\thttp://img/f.jpg\thttp://img/f.200.jpg\tx\n"
+blob = gzip.compress(tsv.encode())
+
+
+class Resp(io.BytesIO):
+    def __enter__(self): return self
+    def __exit__(self, *a): self.close()
+
+
+cache = {"7290000000002": {"u": "http://old", "d": "2026-01-01"}}
+rows, found = I.bulk(["7290000000001", "729000000007", "12345678905", "7290000000002", "7290000000099"], cache,
+                     opener=lambda *a, **k: Resp(blob), today=TODAY, log=lambda *_: None)
+assert (rows, found) == (4, 2), (rows, found)
+assert cache["7290000000001"]["u"] == "http://img/1.200.jpg"
+assert cache["12345678905"]["u"] == "http://img/p.200.jpg"          # у них с ведущими нулями, у нас без
+assert cache["729000000007"]["u"] == "" and cache["7290000000099"]["u"] == ""
+assert cache["7290000000002"]["u"] == "http://old"                  # найденное раньше не затираем
+assert "9999999999999" not in cache and not I.bulk_due(cache, TODAY) and I.bulk_due({}, TODAY)
+print("OK bulk export")
 print("OK all images tests")

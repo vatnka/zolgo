@@ -74,6 +74,10 @@ jobs:
         continue-on-error: true
         run: python3 save_cache.py
 
+      # Статичные страницы (политика конфиденциальности и т.п.) — рядом с ценами
+      - name: Добавить страницы
+        run: cp -R pages/. site/
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3

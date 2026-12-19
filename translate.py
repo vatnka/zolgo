@@ -22,6 +22,8 @@
                         http://localhost:11434/v1                                   (Ollama на своём компьютере)
     ANTHROPIC_API_KEY  ключ для anthropic
     ZOLGO_AI_KEY       ключ для openai-совместимого сервиса (для Ollama не нужен)
+    ZOLGO_AI_WORKERS   сколько пачек переводить одновременно (по умолчанию 4; для бесплатных тарифов 1)
+    ZOLGO_AI_PAUSE     пауза в секундах после каждой пачки (для бесплатных тарифов, например 10)
 Нет ключа — шаг не падает: файлы переводов собираются из того, что уже есть в кэше.
 """
 import argparse, glob, json, os, re, sys, time
@@ -158,9 +160,14 @@ def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on
     batches = [names[i:i + BATCH] for i in range(0, len(names), BATCH)]
     done, failed = {}, 0
 
+    pause = float(os.environ.get("ZOLGO_AI_PAUSE") or "0")   # секунд между пачками (бесплатные тарифы с лимитом в минуту)
+
     def one(batch):
         system, user, schema = prompt(batch, langs, icon_list)
-        return parse(call(system, user, schema), batch, langs, icon_list)
+        out = parse(call(system, user, schema), batch, langs, icon_list)
+        if pause:
+            time.sleep(pause)
+        return out
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futures = [ex.submit(one, b) for b in batches]

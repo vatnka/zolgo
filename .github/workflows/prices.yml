@@ -51,6 +51,8 @@ jobs:
           ZOLGO_AI_MODEL: ${{ vars.ZOLGO_AI_MODEL }}
           ZOLGO_AI_URL: ${{ vars.ZOLGO_AI_URL }}
           ZOLGO_AI_MAX_NEW: ${{ vars.ZOLGO_AI_MAX_NEW }}
+          ZOLGO_AI_WORKERS: ${{ vars.ZOLGO_AI_WORKERS }}
+          ZOLGO_AI_PAUSE: ${{ vars.ZOLGO_AI_PAUSE }}
           ZOLGO_AI_KEY: ${{ secrets.ZOLGO_AI_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |

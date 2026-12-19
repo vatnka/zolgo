@@ -37,6 +37,7 @@ jobs:
           python3 tests/test_regions.py
           python3 tests/test_translate.py
           python3 tests/test_images.py
+          python3 tests/test_save_cache.py
 
       - name: Собрать цены по регионам
         run: python3 build_regions.py
@@ -57,26 +58,21 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           pip install --quiet anthropic
-          python3 translate.py
+          python3 -u translate.py --minutes 45
 
       # Фото по штрихкоду из Open Food Facts: раз в неделю вся их выгрузка (~10 мин), в остальные дни
       # немного поштучных запросов для новых товаров. Найденное копится в data/images.json.
       - name: Найти фото товаров
         timeout-minutes: 45
         continue-on-error: true
-        run: python3 images.py --minutes 15
+        run: python3 -u images.py --minutes 15
 
+      # Кэши (координаты, переводы, фото) — в main, объединяя с тем, что туда успело прийти.
+      # Если не получится, сайт всё равно публикуется (continue-on-error).
       - name: Сохранить кэш координат и переводов
         if: always()
-        run: |
-          if [ -n "$(git status --porcelain data/geocache.json data/translations.json data/images.json)" ]; then
-            git config user.name "zolgo-bot"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            for f in data/geocache.json data/translations.json data/images.json; do [ -f "$f" ] && git add "$f"; done
-            git commit -m "Обновить координаты, переводы и фото"
-            git pull --rebase --quiet origin main     # пока шла сборка, в main могли появиться новые коммиты
-            git push
-          fi
+        continue-on-error: true
+        run: python3 save_cache.py
 
       - uses: actions/configure-pages@v5
 

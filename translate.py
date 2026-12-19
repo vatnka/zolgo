@@ -163,15 +163,18 @@ def parse(text, names, langs, icon_list):
     return out
 
 
-def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on_batch=None):
-    """Переводит names пачками по BATCH. Ошибка в одной пачке не останавливает остальные."""
+def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on_batch=None, deadline=None):
+    """Переводит names пачками по BATCH. Ошибка в одной пачке не останавливает остальные.
+    deadline (time.time()): после него новые пачки не начинаем — остальное переведём в следующий раз."""
     icon_list = icon_list or icons()
     batches = [names[i:i + BATCH] for i in range(0, len(names), BATCH)]
-    done, failed = {}, 0
+    done, failed, skipped = {}, 0, 0
 
     pause = float(os.environ.get("ZOLGO_AI_PAUSE") or "0")   # секунд между пачками (бесплатные тарифы с лимитом в минуту)
 
     def one(batch):
+        if deadline and time.time() > deadline:
+            return None
         system, user, schema = prompt(batch, langs, icon_list)
         out = parse(call(system, user, schema), batch, langs, icon_list)
         if pause:
@@ -183,6 +186,9 @@ def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on
         for n, f in enumerate(futures, 1):
             try:
                 got = f.result()
+                if got is None:
+                    skipped += 1
+                    continue
                 done.update(got)
                 if on_batch:
                     on_batch(got)
@@ -191,6 +197,8 @@ def translate(names, call, langs=LANGS, icon_list=None, workers=4, log=print, on
                 log("   пачка %d: %s" % (n, str(e)[:200]))
             if n % 10 == 0 or n == len(batches):
                 log("   %d/%d пачек, переведено %d" % (n, len(batches), len(done)))
+    if skipped:
+        log("   время вышло: %d пачек отложено до следующей сборки" % skipped)
     return done, failed
 
 
@@ -232,6 +240,8 @@ def main():
     ap.add_argument("--max-new", type=int, default=int(os.environ.get("ZOLGO_AI_MAX_NEW") or "20000"),
                     help="не больше N новых названий за запуск (по умолчанию 20000)")
     ap.add_argument("--workers", type=int, default=int(os.environ.get("ZOLGO_AI_WORKERS") or "4"))
+    ap.add_argument("--minutes", type=float, default=float(os.environ.get("ZOLGO_AI_MINUTES") or "45"),
+                    help="сколько минут переводить; потом сохранить сделанное и собрать файлы")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -260,7 +270,7 @@ def main():
                 json.dump(cache, open(tmp, "w", encoding="utf-8"), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
                 os.replace(tmp, a.cache)
 
-            done, failed = translate(new, call, workers=a.workers, on_batch=save)
+            done, failed = translate(new, call, workers=a.workers, on_batch=save, deadline=time.time() + 60 * a.minutes)
             print("Переведено %d, пачек с ошибкой: %d" % (len(done), failed))
 
     if os.path.exists(os.path.join(a.site, "index.json")):

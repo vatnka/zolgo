@@ -128,4 +128,11 @@ assert seen["fmts"][:2] == ["json_schema", "json_object"], seen      # схем�
 assert {k: seen[k] for k in ("path", "model", "fmt", "auth")} == {"path": "/v1/chat/completions", "model": "llama-local", "fmt": {"type": "json_object"}, "auth": None}, seen
 os.environ.clear(); os.environ.update(keep)
 print("OK openai-compatible endpoint (local, no key)")
+# срок вышел: ни одной пачки не начинаем, ничего не теряем
+import time as _t
+calls = []
+done, failed = T.translate(["א", "ב"], lambda *a: calls.append(1) or "{}", icon_list=ICONS, workers=1,
+                           log=lambda *_: None, deadline=_t.time() - 1)
+assert done == {} and failed == 0 and calls == [], (done, failed, calls)
+print("OK deadline")
 print("OK all translate tests")

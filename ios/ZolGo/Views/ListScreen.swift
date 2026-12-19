@@ -29,7 +29,10 @@ struct ListScreen: View {
         .refreshable { await app.refreshPrices() }
         .background(Theme.bg)
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) { findBar }
+        .safeAreaInset(edge: .bottom) {
+            // пока ищем с клавиатурой, кнопка не закрывает результаты (на раскрытом Duo экран низкий)
+            if !searchFocused || query.isEmpty { findBar }
+        }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
         .task(id: query) {
             try? await Task.sleep(for: .milliseconds(120))

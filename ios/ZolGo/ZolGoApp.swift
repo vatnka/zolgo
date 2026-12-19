@@ -15,21 +15,68 @@ struct ZolGoApp: App {
 
 struct RootView: View {
     @Environment(AppState.self) private var app
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.verticalSizeClass) private var vSize
+
+    /// Широкий экран (раскрытый iPhone Duo, iPad): список слева, рекомендация справа.
+    private var wide: Bool { hSize == .regular && vSize == .regular }
 
     var body: some View {
-        @Bindable var app = app
-        NavigationStack(path: $app.path) {
-            ListScreen()
-                .navigationDestination(for: Route.self) { route in
-                    switch route {
-                    case .result: ResultScreen()
-                    case .go: GoScreen()
-                    }
-                }
+        Group {
+            if wide { split } else { stack }
         }
         .tint(Theme.accent)
         .environment(\.layoutDirection, app.isRTL ? .rightToLeft : .leftToRight)
         .environment(\.locale, Locale(identifier: app.lang))
+    }
+
+    private var stack: some View {
+        @Bindable var app = app
+        return NavigationStack(path: $app.path) {
+            ListScreen()
+                .navigationDestination(for: Route.self) { destination($0) }
+        }
+    }
+
+    private var split: some View {
+        @Bindable var app = app
+        return HStack(spacing: 0) {
+            ListScreen()
+                .frame(minWidth: 360, idealWidth: 440, maxWidth: 480)
+            Divider().ignoresSafeArea()
+            NavigationStack(path: $app.path) {
+                WideHint()
+                    .navigationDestination(for: Route.self) { destination($0) }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .background(Theme.bg)
+        // список меняется — пересчитываем рекомендацию справа, если она открыта
+        .onChange(of: app.cart) { _, cart in
+            guard !app.path.isEmpty else { return }
+            if cart.isEmpty { app.path = [] } else { Task { await app.solve() } }
+        }
+    }
+
+    @ViewBuilder private func destination(_ route: Route) -> some View {
+        switch route {
+        case .result: ResultScreen()
+        case .go: GoScreen()
+        }
+    }
+}
+
+/// Правая колонка, пока рекомендации нет.
+struct WideHint: View {
+    @Environment(AppState.self) private var app
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "cart").font(.system(size: 44)).foregroundStyle(Theme.accent.opacity(0.6))
+            Text(app.t("wideHint")).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 360)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.bg)
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 

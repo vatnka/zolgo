@@ -94,8 +94,16 @@ var ZB = (function () {
       if (ok && IDX[TRLOW[i][0]]) res.push({ it: IDX[TRLOW[i][0]], t: t });
     }
     var w0 = words[0];
-    function rank(t) { return t.indexOf(w0) === 0 ? 0 : (" " + t).indexOf(" " + w0) >= 0 ? 1 : 2; }
-    res.sort(function (a, b) { return rank(a.t) - rank(b.t) || a.t.length - b.t.length; });
+    function rank(t) {
+      if (t === w0 || t.indexOf(w0 + " ") === 0) return 0;       // первое слово — ровно искомое
+      return t.indexOf(w0) === 0 ? 1 : (" " + t).indexOf(" " + w0) >= 0 ? 2 : 3;
+    }
+    function shops(x) { return Object.keys(x.it.p || {}).length; }
+    // в переводе марки и уточнения — лишние слова: «Картофель белый фасованный» выше «Картофель фри хрустящий Tapugan 1.25кг»
+    function nWords(t) { return t.split(/\s+/).filter(function (w) { return /^[^\d]{2,}$/.test(w); }).length; }
+    res.sort(function (a, b) {
+      return rank(a.t) - rank(b.t) || Math.min(nWords(a.t), 5) - Math.min(nWords(b.t), 5) || shops(b) - shops(a) || a.t.length - b.t.length;
+    });
     return res.slice(0, limit).map(function (x) { return x.it; });
   }
   function search(q, limit) {

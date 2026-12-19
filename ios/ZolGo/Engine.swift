@@ -58,7 +58,7 @@ actor Engine {
 
     // MARK: поиск и расчёт
 
-    func search(_ q: String, limit: Int = 15) -> [Product] {
+    func search(_ q: String, limit: Int = 30) -> [Product] {
         (try? decode([Product].self, call("search", [q, limit]))) ?? []
     }
 

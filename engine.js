@@ -51,6 +51,7 @@
     for (var j = 0; j < t.length; j++) if (n.indexOf(t[j]) >= 0) return true;
     return false;
   }
+  function nShops(it) { return it.p ? Object.keys(it.p).length : 0; }
   function search(items, q, aliases, limit) {
     var raw = String(q || "").trim();
     if (!raw) return [];
@@ -75,7 +76,8 @@
       if (n.indexOf(first) === 0) return 2;
       return 3;
     }
-    res.sort(function (a, b) { return rankOf(normName(a)) - rankOf(normName(b)) || a.n.length - b.n.length; });
+    // внутри одного уровня — что продаётся в большем числе магазинов (обычный картофель, а не редкий сорт), потом короче
+    res.sort(function (a, b) { return rankOf(normName(a)) - rankOf(normName(b)) || nShops(b) - nShops(a) || a.n.length - b.n.length; });
     return res.slice(0, limit || 20);
   }
   /* Размер упаковки из названия («1 ל», «12יחידות», «800ג», «1.43קג»), иначе из поля q. */

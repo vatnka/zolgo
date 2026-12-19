@@ -66,4 +66,7 @@ assert.strictEqual(C.iconOf("פרנה שום"), "🍞", "פרנה שום");
 assert.strictEqual(C.iconOf("לחם פרנה 400 ג"), "🍞", "לחם פרנה");
 assert.notStrictEqual(C.iconOf("פרנהייט אדט לגבר 200מ\"ל"), "🍞", "פרנהייט");
 assert.strictEqual(C.iconOf("שום טרי"), "🥦", "שום טרי");
+assert.strictEqual(C.iconOf("תפוח אדמה לבן ארוז"), "🥦", "תפוח אדמה");
+assert.strictEqual(C.iconOf("תפוח עץ גאלה"), "🍎", "תפוח עץ");
+assert.strictEqual(C.iconOf("חטיף תפוחי אדמה"), "🍿", "חטיף");
 console.log("OK: значки категорий");

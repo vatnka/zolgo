@@ -34,7 +34,7 @@ struct ListScreen: View {
             if !searchFocused || query.isEmpty { findBar }
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
-        .task(id: query) {
+        .task(id: "\(query)|\(app.region ?? "")|\(app.info?.updated ?? "")|\(app.info?.nItems ?? 0)|\(app.updating)") {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             hits = await app.search(query)

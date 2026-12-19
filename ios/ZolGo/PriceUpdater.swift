@@ -29,6 +29,9 @@ struct RegionInfo: Codable, Hashable, Identifiable {
 struct TrFile: Codable, Hashable {
     let file: String
     let n: Int
+    let bytes: Int?
+    /// Метка версии файла: меняется, когда файл пересобран с другим содержимым (перевод догнал, фото добавились).
+    func stamp(_ updated: String) -> String { "\(updated)|\(n)|\(bytes ?? 0)" }
 }
 
 struct PriceIndex: Codable {

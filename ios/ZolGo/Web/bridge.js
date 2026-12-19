@@ -47,9 +47,12 @@ var ZB = (function () {
     return String(Object.keys(IMG).length);
   }
 
+  /* Значок: сначала выбранный ИИ при переводе (он видит название целиком: мармелад «арбуз» — 🍬, а не 🍎),
+     потом правила по словам из categories.js. */
   function icon(it) {
-    var i = C ? C.iconOf(it.n) : "🛒";
-    return i === "🛒" && TRC[it.b] ? TRC[it.b] : i;
+    var ai = TRC[it.b];
+    if (ai && ai !== "🛒") return ai;
+    return C ? C.iconOf(it.n) : "🛒";
   }
 
   function fq(q) {   // «439.00 100 גרם» -> «439 גרם»
@@ -62,10 +65,11 @@ var ZB = (function () {
     return { b: it.b, n: it.n, q: fq(it.q), min: minPrice(it), t: TR[it.b] || null, i: icon(it), img: ph.img, sim: ph.sim };
   }
 
-  /* Файл переводов региона: {"lang", "t": {b: текст}, "c": {b: значок}}. Пустая строка — без перевода (иврит). */
-  function loadTr(text) {
+  /* Файл переводов региона: {"lang", "t": {b: текст}, "c": {b: значок}}. Пустая строка — ничего.
+     iconsOnly — только значки (интерфейс на иврите: названия и так на иврите, а значки ИИ нужны). */
+  function loadTr(text, iconsOnly) {
     var d = text ? JSON.parse(text) : { t: {}, c: {} };
-    TR = d.t || {}; TRC = d.c || {};
+    TR = iconsOnly ? {} : (d.t || {}); TRC = d.c || {};
     TRLOW = Object.keys(TR).map(function (b) { return [b, TR[b].toLowerCase()]; });
     return String(TRLOW.length);
   }

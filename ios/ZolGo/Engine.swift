@@ -44,9 +44,10 @@ actor Engine {
     }
 
     /// Переводы названий региона на язык интерфейса; nil — показывать как есть (иврит).
-    func loadTranslations(_ file: URL?) {
+    /// iconsOnly: из файла берутся только значки (для интерфейса на иврите).
+    func loadTranslations(_ file: URL?, iconsOnly: Bool = false) {
         let text = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-        _ = call("loadTr", [text])
+        _ = call("loadTr", [text, iconsOnly])
     }
 
     /// Фото товаров региона (штрихкод -> адрес фото); nil — без фото, только значки.

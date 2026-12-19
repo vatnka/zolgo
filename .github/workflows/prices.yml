@@ -67,6 +67,17 @@ jobs:
         continue-on-error: true
         run: python3 -u images.py --minutes 15
 
+      # Каждый товар должен находиться по своему названию (иврит) и переводу (русский). Не блокирует публикацию,
+      # но шаг краснеет, если промахов больше 0.5%.
+      - name: Проверить поиск по всем товарам
+        continue-on-error: true
+        run: |
+          for f in site/regions/*.json; do
+            case "$f" in *.*.json) continue;; esac
+            r="${f%.json}"; echo "== $(basename "$r")"
+            node tests/check_search.js "$f" "$r.ru.json"
+          done
+
       # Кэши (координаты, переводы, фото) — в main, объединяя с тем, что туда успело прийти.
       # Если не получится, сайт всё равно публикуется (continue-on-error).
       - name: Сохранить кэш координат и переводов

@@ -18,17 +18,29 @@
   }
   function road(a, b) { var km = hav(a, b) * ROAD; return { km: km, min: km / SPEED * 60 }; }
 
+  /* Текст для поиска: строчные, без кавычек сокращений (תפו"א = תפוא, ק"ג = קג), точки, дефисы и скобки — пробелы.
+     Применяется и к запросу, и к названию, чтобы «XL», «סוכ.שוקולד», «תפו"ע» находились так, как их набирают. */
+  function norm(s) {
+    return String(s || "").toLowerCase().replace(/[״"'׳`]/g, "").replace(/[.\-\/+,()*]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function normName(item) {
+    if (item._s === undefined) Object.defineProperty(item, "_s", { value: norm(item.n), enumerable: false });
+    return item._s;
+  }
   /* Поисковый запрос -> слова на иврите (через словарь алиасов для ru/ar/en). */
   function tokens(q, aliases) {
     var out = [];
     String(q || "").toLowerCase().split(/\s+/).forEach(function (w) {
       if (!w) return;
-      out.push(aliases && aliases[w] ? aliases[w] : w);   // значение словаря — слово или список вариантов написания
+      var a = aliases && aliases[w];      // значение словаря — слово или список вариантов написания
+      // синоним и само слово: «orange» — и תפוז, и марка «CHIC ORANGE»
+      if (a) { out.push([].concat(a).map(norm).concat(norm(w))); return; }
+      norm(w).split(" ").forEach(function (x) { if (x) out.push(x); });
     });
     return out;
   }
   function matches(item, toks) {
-    var n = item.n;
+    var n = normName(item);
     for (var i = 0; i < toks.length; i++) if (!has(n, toks[i])) return false;
     return true;
   }
@@ -42,6 +54,7 @@
     if (!raw) return [];
     if (/^\d{6,}$/.test(raw)) return items.filter(function (x) { return x.b === raw; }).slice(0, limit || 20);
     var toks = tokens(raw, aliases), res = [], first = toks[0];
+    if (!toks.length) return [];
     for (var i = 0; i < items.length; i++) if (matches(items[i], toks)) res.push(items[i]);
     // сначала первое слово названия равно искомому («חלב 3%», а не «חלבה» = халва),
     // потом искомое отдельным словом где-то в названии, потом название начинается с него, потом остальное; внутри — короче выше
@@ -60,7 +73,7 @@
       if (n.indexOf(first) === 0) return 2;
       return 3;
     }
-    res.sort(function (a, b) { return rankOf(a.n) - rankOf(b.n) || a.n.length - b.n.length; });
+    res.sort(function (a, b) { return rankOf(normName(a)) - rankOf(normName(b)) || a.n.length - b.n.length; });
     return res.slice(0, limit || 20);
   }
   /* Размер упаковки из названия («1 ל», «12יחידות», «800ג», «1.43קג»), иначе из поля q. */

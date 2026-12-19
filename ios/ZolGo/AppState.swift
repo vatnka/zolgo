@@ -103,21 +103,23 @@ final class AppState {
     func loadTranslations() async {
         let engine = Engine.shared
         await loadImages()
-        guard let id = region, lang != "he" else {
+        guard let id = region else {
             await engine.loadTranslations(nil)
             await refreshCartTitles()
             return
         }
-        let file = PriceUpdater.cachedTr(id, lang)
-        let key = Keys.trStamp + id + "." + lang
+        // на иврите переводить нечего, но значки ИИ лежат в файлах переводов — берём их из английского
+        let trLang = lang == "he" ? "en" : lang
+        let file = PriceUpdater.cachedTr(id, trLang)
+        let key = Keys.trStamp + id + "." + trLang
         let d = UserDefaults.standard
         if let base = PriceConfig.baseURL, let upd = indexUpdated,
-           let tr = regions.first(where: { $0.id == id })?.tr?[lang],
-           d.string(forKey: key) != upd || !FileManager.default.fileExists(atPath: file.path),
-           (try? await PriceUpdater.downloadTr(tr, region: id, lang: lang, base: base)) != nil {
-            d.set(upd, forKey: key)
+           let tr = regions.first(where: { $0.id == id })?.tr?[trLang],
+           d.string(forKey: key) != tr.stamp(upd) || !FileManager.default.fileExists(atPath: file.path),
+           (try? await PriceUpdater.downloadTr(tr, region: id, lang: trLang, base: base)) != nil {
+            d.set(tr.stamp(upd), forKey: key)
         }
-        await engine.loadTranslations(FileManager.default.fileExists(atPath: file.path) ? file : nil)
+        await engine.loadTranslations(FileManager.default.fileExists(atPath: file.path) ? file : nil, iconsOnly: lang == "he")
         await refreshCartTitles()
     }
 
@@ -128,9 +130,9 @@ final class AppState {
         let key = Keys.trStamp + id + ".img", d = UserDefaults.standard
         if let base = PriceConfig.baseURL, let upd = indexUpdated,
            let img = regions.first(where: { $0.id == id })?.img,
-           d.string(forKey: key) != upd || !FileManager.default.fileExists(atPath: file.path),
+           d.string(forKey: key) != img.stamp(upd) || !FileManager.default.fileExists(atPath: file.path),
            (try? await PriceUpdater.downloadTr(img, region: id, lang: "img", base: base)) != nil {
-            d.set(upd, forKey: key)
+            d.set(img.stamp(upd), forKey: key)
         }
         await Engine.shared.loadImages(FileManager.default.fileExists(atPath: file.path) ? file : nil)
     }

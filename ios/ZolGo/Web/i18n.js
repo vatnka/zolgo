@@ -119,5 +119,6 @@ window.ZOL_CITIES = [
   { id: "ris", lat: 31.9730, lon: 34.7925, n: { he: "ראשון לציון", ru: "Ришон-ле-Цион", ar: "ريشون لتسيون", en: "Rishon LeZion" } },
   { id: "pta", lat: 32.0840, lon: 34.8878, n: { he: "פתח תקווה", ru: "Петах-Тиква", ar: "بيتح تكفا", en: "Petah Tikva" } },
   { id: "net", lat: 32.3215, lon: 34.8532, n: { he: "נתניה", ru: "Нетания", ar: "نتانيا", en: "Netanya" } },
+  { id: "hdr", lat: 32.4340, lon: 34.9196, n: { he: "חדרה", ru: "Хадера", ar: "الخضيرة", en: "Hadera" } },
   { id: "asd", lat: 31.8044, lon: 34.6553, n: { he: "אשדוד", ru: "Ашдод", ar: "أشدود", en: "Ashdod" } }
 ];

@@ -59,3 +59,11 @@ assert(none.rec && none.rec.stores.length === 0 && none.rec.missing.length === 1
 console.log("OK: все проверки движка пройдены");
 console.log("пример: рекомендация", r.rec.stores.map(s => s.store.name + " (" + s.lines.length + ")").join(" + "),
   "| корзина", r.rec.basket.toFixed(1), "| дорога", r.rec.travel.toFixed(1), "| экономия", r.savings.toFixed(1));
+
+// значок по названию: френа — хлеб, даже с чесноком; «פרנהייט» (духи) — не хлеб
+const C = require("../categories.js");
+assert.strictEqual(C.iconOf("פרנה שום"), "🍞", "פרנה שום");
+assert.strictEqual(C.iconOf("לחם פרנה 400 ג"), "🍞", "לחם פרנה");
+assert.notStrictEqual(C.iconOf("פרנהייט אדט לגבר 200מ\"ל"), "🍞", "פרנהייט");
+assert.strictEqual(C.iconOf("שום טרי"), "🥦", "שום טרי");
+console.log("OK: значки категорий");

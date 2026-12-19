@@ -8,13 +8,15 @@ var require = (function () {
   function A(c, m) { if (!c) throw new Error("ASSERT: " + (m || "условие не выполнено")); }
   A.ok = A;
   A.strictEqual = function (a, b, m) { if (a !== b) throw new Error("ASSERT: " + (m || "") + " ожидалось " + b + ", получено " + a); };
+  A.notStrictEqual = function (a, b, m) { if (a === b) throw new Error("ASSERT: " + (m || "") + " не должно быть " + b); };
   var P = { join: function () { return Array.prototype.join.call(arguments, "/"); } };
   var F = { readFileSync: function (p) { return readFile(p); } };
   return function (name) {
     if (name === "assert") return A;
     if (name === "fs") return F;
     if (name === "path") return P;
-    if (/engine\.js$/.test(name)) { module = { exports: {} }; load("engine.js"); return module.exports; }
+    var m = /([\w-]+\.js)$/.exec(name);   // ../engine.js, ../categories.js — файлы из корня проекта
+    if (m) { module = { exports: {} }; load(m[1]); return module.exports; }
     throw new Error("require не поддержан: " + name);
   };
 })();

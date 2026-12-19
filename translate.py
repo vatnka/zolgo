@@ -94,19 +94,28 @@ def call_openai_compatible(system, user, schema, model, url, key):
             {"role": "system", "content": system + "\nAnswer with JSON only, matching this schema: " + json.dumps(schema, ensure_ascii=False)},
             {"role": "user", "content": user},
         ],
-        "response_format": {"type": "json_object"},
+        # схема ответа (OpenAI, Gemini, Ollama и др. её понимают); кто не понимает — запасной вариант «просто JSON»
+        "response_format": {"type": "json_schema", "json_schema": {"name": "translations", "strict": True, "schema": schema}},
     }
-    req = urllib.request.Request(url.rstrip("/") + "/chat/completions", data=json.dumps(body).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", "User-Agent": "zolgo-translate"})
+    headers = {"Content-Type": "application/json", "User-Agent": "zolgo-translate"}
     if key:
-        req.add_header("Authorization", "Bearer " + key)
-    for attempt in range(4):
+        headers["Authorization"] = "Bearer " + key
+
+    def request():
+        return urllib.request.Request(url.rstrip("/") + "/chat/completions", data=json.dumps(body).encode("utf-8"), headers=headers)
+
+    req = request()
+    for attempt in range(5):
         try:
             with urllib.request.urlopen(req, timeout=300) as resp:
                 data = json.load(resp)
             return data["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503, 529) and attempt < 3:
+            if e.code == 400 and body["response_format"]["type"] == "json_schema":
+                body["response_format"] = {"type": "json_object"}
+                req = request()
+                continue
+            if e.code in (429, 500, 502, 503, 529) and attempt < 4:
                 time.sleep(5 * (attempt + 1) ** 2)
                 continue
             raise RuntimeError("HTTP %d: %s" % (e.code, e.read()[:300].decode("utf-8", "replace")))

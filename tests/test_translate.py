@@ -101,6 +101,9 @@ seen = {}
 class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        seen.setdefault("fmts", []).append(body["response_format"]["type"])
+        if body["response_format"]["type"] == "json_schema":     # как сервис, не знающий схем: 400
+            self.send_response(400); self.end_headers(); self.wfile.write(b"unsupported"); return
         seen.update(path=self.path, model=body["model"], fmt=body["response_format"], auth=self.headers.get("Authorization"))
         content = fake_reply(body["messages"][1]["content"])
         out = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
@@ -121,7 +124,8 @@ assert call, what
 done, failed = T.translate(["חלב 1", "אורז"], call, icon_list=ICONS, log=lambda *_: None)
 srv.shutdown()
 assert failed == 0 and done["חלב 1"]["en"] == "EN חלב 1", done
-assert seen == {"path": "/v1/chat/completions", "model": "llama-local", "fmt": {"type": "json_object"}, "auth": None}, seen
+assert seen["fmts"][:2] == ["json_schema", "json_object"], seen      # схема не понята — повтор с «просто JSON»
+assert {k: seen[k] for k in ("path", "model", "fmt", "auth")} == {"path": "/v1/chat/completions", "model": "llama-local", "fmt": {"type": "json_object"}, "auth": None}, seen
 os.environ.clear(); os.environ.update(keep)
 print("OK openai-compatible endpoint (local, no key)")
 print("OK all translate tests")

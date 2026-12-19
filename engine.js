@@ -21,7 +21,9 @@
   /* Текст для поиска: строчные, без кавычек сокращений (תפו"א = תפוא, ק"ג = קג), точки, дефисы и скобки — пробелы.
      Применяется и к запросу, и к названию, чтобы «XL», «סוכ.שוקולד», «תפו"ע» находились так, как их набирают. */
   function norm(s) {
-    return String(s || "").toLowerCase().replace(/[״"'׳`]/g, "").replace(/[.\-\/+,()*]+/g, " ").replace(/\s+/g, " ").trim();
+    return String(s || "").toLowerCase()
+      .replace(/[\u0591-\u05c7\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")   // огласовки и невидимые знаки направления
+      .replace(/\u00a0/g, " ").replace(/[״"'׳`’‘“”]/g, "").replace(/[.\-\/+,()*]+/g, " ").replace(/\s+/g, " ").trim();
   }
   function normName(item) {
     if (item._s === undefined) Object.defineProperty(item, "_s", { value: norm(item.n), enumerable: false });

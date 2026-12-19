@@ -23,14 +23,19 @@
     var out = [];
     String(q || "").toLowerCase().split(/\s+/).forEach(function (w) {
       if (!w) return;
-      out.push(aliases && aliases[w] ? aliases[w] : w);
+      out.push(aliases && aliases[w] ? aliases[w] : w);   // значение словаря — слово или список вариантов написания
     });
     return out;
   }
   function matches(item, toks) {
     var n = item.n;
-    for (var i = 0; i < toks.length; i++) if (n.indexOf(toks[i]) < 0) return false;
+    for (var i = 0; i < toks.length; i++) if (!has(n, toks[i])) return false;
     return true;
+  }
+  function has(n, t) {
+    if (typeof t === "string") return n.indexOf(t) >= 0;
+    for (var j = 0; j < t.length; j++) if (n.indexOf(t[j]) >= 0) return true;
+    return false;
   }
   function search(items, q, aliases, limit) {
     var raw = String(q || "").trim();
@@ -41,6 +46,14 @@
     // сначала первое слово названия равно искомому («חלב 3%», а не «חלבה» = халва),
     // потом искомое отдельным словом где-то в названии, потом название начинается с него, потом остальное; внутри — короче выше
     function rankOf(n) {
+      if (typeof first !== "string") {          // несколько вариантов («תפוח אדמה», «תפו"א»): лучший из них
+        var r = 3;
+        first.forEach(function (f) {
+          if (n.indexOf(f) === 0) r = Math.min(r, 0);
+          else if (n.indexOf(" " + f) > 0) r = Math.min(r, 1);
+        });
+        return r;
+      }
       var w = n.split(/[\s\d%]+/);
       if (w[0] === first) return 0;
       if (w.indexOf(first) > 0) return 1;

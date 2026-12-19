@@ -37,8 +37,6 @@ struct CartLine: Codable, Hashable, Identifiable {
     var icon: String? = nil
     var img: String? = nil
     var sim: Bool? = nil
-    var aiName: String? = nil   // название от ИИ — пока у товара нет перевода
-    var aiLang: String? = nil
     var id: String { code }
 }
 
@@ -116,12 +114,4 @@ struct City: Codable, Hashable, Identifiable {
     let lon: Double
     let n: [String: String]
     func name(_ lang: String) -> String { n[lang] ?? n["en"] ?? id }
-}
-
-/// Предложение ИИ: что он назвал, какой товар нашёлся в магазинах, отмечен ли для добавления.
-struct AIProposal: Identifiable, Hashable {
-    let id = UUID()
-    let item: AIItem
-    let product: Product?
-    var pick: Bool
 }

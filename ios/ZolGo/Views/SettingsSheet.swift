@@ -55,8 +55,6 @@ struct SettingsSheet: View {
                     }
                     .pickerStyle(.segmented)
                 }
-
-                AISettingsSection()
             }
             .navigationTitle(app.t("prof"))
             .navigationBarTitleDisplayMode(.inline)

@@ -17,6 +17,7 @@ import argparse, json, math, os, sys
 from datetime import datetime, timezone
 
 import fetch_prices as fp
+import snapshot
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -128,6 +129,7 @@ def main():
     ap.add_argument("--max-per-region", type=int, default=0, help="не больше N магазинов в регионе (для быстрой проверки)")
     ap.add_argument("--only-city", default="", help="только магазины, где в городе/названии/адресе есть это слово (для быстрой проверки)")
     ap.add_argument("--out", default=os.path.join(HERE, "site"))
+    ap.add_argument("--snapshots", default="", help="папка со снимками сетей с Mac (snapshot.py); такие сети берутся из снимка")
     a = ap.parse_args()
 
     regions = [r for r in REGIONS if not a.regions or r["id"] in a.regions.split(",")]
@@ -137,7 +139,8 @@ def main():
     cache = {k: v for k, v in cache.items() if v and len(v) >= 2}
 
     def collect(slug):
-        return fp.collect(slug, None)
+        d = snapshot.load(a.snapshots, slug)
+        return snapshot.unpack(d) if d else fp.collect(slug, None)
 
     def locate(s):
         s["cityName"] = fp.city_name(s.get("city", ""))

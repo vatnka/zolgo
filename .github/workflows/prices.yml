@@ -38,9 +38,18 @@ jobs:
           python3 tests/test_translate.py
           python3 tests/test_images.py
           python3 tests/test_save_cache.py
+          python3 tests/test_snapshot.py
+
+      # Часть сетей не пускает зарубежные серверы: их цены каждую ночь собирает Mac (snapshot.py)
+      # и кладёт в Release «local-prices». Нет снимка или он старше 3 дней — сеть берётся с сайта, как обычно.
+      - name: Скачать цены сетей, собранные на Mac
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download local-prices -D snapshots --pattern '*.json.gz' --clobber && ls -l snapshots
 
       - name: Собрать цены по регионам
-        run: python3 build_regions.py
+        run: python3 build_regions.py --snapshots snapshots
 
       # Перевод названий: каким ИИ — задаётся в Settings → Secrets and variables → Actions (подробно в translate.py).
       # Без ключа шаг не падает, просто ничего нового не переводит.

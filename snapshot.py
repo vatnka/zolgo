@@ -15,7 +15,8 @@ from datetime import datetime, timezone
 import fetch_prices as fp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LOCAL_CHAINS = ["hazi-hinam", "victory", "mahsanei-hashuk", "h-cohen", "carrefour"]
+LOCAL_CHAINS = ["hazi-hinam", "victory", "mahsanei-hashuk", "h-cohen", "carrefour",
+                "rami-levy", "yochananof", "osher-ad", "politzer", "freshmarket", "tiv-taam", "keshet", "salach-dabach"]   # Cerberus тоже бывает недоступен с GitHub
 RELEASE = "local-prices"
 REPO = "vatnka/zolgo"
 MAX_AGE_H = 72          # старее — не используем (лучше без сети, чем с ценами недельной давности)

@@ -43,6 +43,9 @@ actor Engine {
         return try decode(DataInfo.self, call("load", [text]))
     }
 
+    /// Только кашерные сети: поиск, минимальная цена и рекомендация — по их магазинам.
+    func setKosher(_ on: Bool) { _ = call("setKosher", [on]) }
+
     /// Переводы названий региона на язык интерфейса; nil — показывать как есть (иврит).
     /// iconsOnly: из файла берутся только значки (для интерфейса на иврите).
     func loadTranslations(_ file: URL?, iconsOnly: Bool = false) {

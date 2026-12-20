@@ -15,6 +15,10 @@ CHAINS = {
     "yochananof": ("Yochananof", "7290803800003", "yohananof", ""),
     "osher-ad": ("Osher Ad", "7290103152017", "osherad", ""),
     "tiv-taam": ("Tiv Taam", "7290873255550", "TivTaam", ""),
+    "keshet": ("Keshet Teamim", "7290785400000", "Keshet", ""),
+    "salach-dabach": ("Salach Dabach", "7290526500006", "SalachD", "12345"),
+    "freshmarket": ("Freshmarket", "7290876100000", "freshmarket", ""),
+    "politzer": ("Politzer", "7291059100008", "politzer", ""),
 }
 
 

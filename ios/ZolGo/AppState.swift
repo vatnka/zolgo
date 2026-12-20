@@ -12,6 +12,15 @@ enum LocateState { case idle, busy, ok, failed }
 final class AppState {
     // тексты и справочники (из i18n.js)
     var lang: String = "he" { didSet { if oldValue != lang { Task { await reloadStrings(); await loadTranslations() } } } }
+    /// Только кашерные сети (выбор на главном экране). Сохраняется; при смене старая рекомендация сбрасывается.
+    var kosherOnly = UserDefaults.standard.bool(forKey: "kosherOnly") {
+        didSet {
+            guard oldValue != kosherOnly else { return }
+            UserDefaults.standard.set(kosherOnly, forKey: "kosherOnly")
+            result = nil
+            Task { await Engine.shared.setKosher(kosherOnly) }
+        }
+    }
     private(set) var s: [String: String] = [:]
     private(set) var languages: [Language] = []
     private(set) var cities: [City] = []
@@ -60,6 +69,7 @@ final class AppState {
             lang = languages.contains { $0.id == phone } ? phone : "he"   // язык телефона, иначе иврит
         }
         await reloadStrings()
+        await engine.setKosher(kosherOnly)
         // сначала то, что уже есть на телефоне (последний скачанный регион или встроенные цены), потом обновление
         let saved = UserDefaults.standard.string(forKey: Keys.region)
         let cached = saved.map(PriceUpdater.cachedFile)

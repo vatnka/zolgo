@@ -69,3 +69,13 @@ assert sorted([l for l in real if fp.link_store(l) == "117"], key=fp.link_time)[
 st = "https://x.net/stores/Stores7290027600007-000-20261219-020.gz?sv=2014-02-14"
 assert fp.link_time(st) == "202612190200"
 print("OK real file names")
+
+# новые сайты сетей: имена файлов и ссылки
+assert fp._bina_stamp("PriceFull7290058134977-000-042-20261219-051056.GZ") == "202612190510"
+hh = 'href="https://hazihinamprod01.blob.core.windows.net/regulatories/PriceFull7290700100008-000-219-20261220-052706.gz"'
+m = fp.HH_LINK_RE.findall(hh)[0]
+assert m[1] == "PriceFull" and m[3] == "219" and m[4] + m[5] == "20261220052706", m
+st = fp.HH_LINK_RE.findall('href="https://x.net/regulatories/StoresFull7290700100008-000-20261220-010718.gz"')[0]
+assert st[1] == "StoresFull" and st[4] == "20261220", st
+assert "laibcatalog" in fp.LAIB_API and fp.collect.__doc__
+print("OK new chain sites")

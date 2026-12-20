@@ -30,10 +30,8 @@ struct ResultScreen: View {
                 } label: {
                     Text(app.t("go")).bold().frame(maxWidth: .infinity, minHeight: 50)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.roundedRectangle(radius: 14))
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(.bar)
+                .zgPrimaryButton()
+                .zgBottomBar()
             }
         }
     }
@@ -89,7 +87,7 @@ struct ResultScreen: View {
                 app.choice = .alt
                 app.path.append(.go)
             }
-            .buttonStyle(.bordered)
+            .zgButton()
         }
     }
 }

@@ -13,7 +13,7 @@
 import argparse, gzip, html, io, json, os, re, sys, time, zipfile
 import urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime
+from datetime import datetime, timedelta
 
 BASE = "https://prices.shufersal.co.il/FileObject/UpdateCategory"
 UA = "ZolGo-price-fetcher/0.1 (personal project)"
@@ -25,6 +25,12 @@ CITY_CODES = {"5000": "תל אביב", "3000": "ירושלים", "4000": "חיפ
               "7900": "פתח תקווה", "7400": "נתניה", "70": "אשדוד", "6600": "חולון", "8600": "רמת גן", "6100": "בני ברק",
               "6200": "בת ים", "6400": "הרצליה", "8700": "רעננה", "6900": "כפר סבא", "8400": "רחובות", "2600": "אילת",
               "7100": "אשקלון", "1200": "מודיעין"}
+# полный справочник кодов населённых пунктов (data.gov.il, ЦСБ); выше — короткие имена для крупных городов
+try:
+    _cc = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "city_codes.json"), encoding="utf-8"))
+    CITY_CODES = dict(_cc, **CITY_CODES)
+except (OSError, ValueError):
+    pass
 
 
 def city_name(raw, fallback=""):
@@ -237,15 +243,218 @@ def collect_cerberus(slug, a):
     return stores, get_rows
 
 
-CHAIN_TITLES = {"shufersal": "Shufersal", "rami-levy": "Rami Levy", "yochananof": "Yochananof",
-                "osher-ad": "Osher Ad", "tiv-taam": "Tiv Taam"}
+HH_BASE = "https://shop.hazi-hinam.co.il/Prices"
+HH_LINK_RE = re.compile(r'href="(https://[^"]+/regulatories/([A-Za-z]+)(\d{13})-\d{3}-?(\d+)?-?(\d{8})-(\d{6})\.gz)"')
+
+
+def hh_links(ftype, day=""):
+    """Файлы Хеци Хинам за день (по умолчанию — свежие), все страницы: [(url, вид, магазин, 'ГГГГММДДЧЧММСС')]."""
+    out, seen = [], set()
+    for page in range(1, 30):
+        html = http_get("%s?p=%d&s=&f=&t=%d&d=%s" % (HH_BASE, page, ftype, day))
+        found = [m for m in HH_LINK_RE.findall(html) if m[0] not in seen]
+        if not found:
+            break
+        for url, kind, _chain, store, d, t in found:
+            seen.add(url)
+            out.append((url, kind, (store or "").lstrip("0") or "0", d + t))
+    return out
+
+
+def collect_hazihinam(a, cache_unused=None):
+    """Хеци Хинам выкладывает файлы на своём сайте (shop.hazi-hinam.co.il/Prices), ссылки ведут в Azure Blob."""
+    print("   список магазинов Hatzi Hinam…")
+    sl = [x for x in hh_links(3) if x[1].startswith("Stores")]
+    if not sl:
+        print("   Hatzi Hinam: не нашёл файл магазинов (сайт мог измениться)")
+        return [], None
+    url = sorted(sl, key=lambda x: x[3])[-1][0]
+    print("   файл магазинов:", url.rsplit("/", 1)[-1])
+    stores = [s for s in parse_stores(decode_xml_bytes(http_get(url, binary=True)))
+              if not s["address"].startswith("http")]          # интернет-магазин (доставка) — не точка на карте
+    print("   магазинов в файле:", len(stores))
+    newest = {}
+    today = datetime.now()
+    for back in range(3):                                      # сегодня, вчера, позавчера — PriceFull бывает не каждый день
+        day = (today - timedelta(days=back)).strftime("%Y-%m-%d")
+        for u, kind, store, stamp in hh_links(1, day):
+            if kind == "PriceFull" and (store not in newest or stamp > newest[store][1]):
+                newest[store] = (u, stamp)
+        if all(s["num"] in newest for s in stores):
+            break
+
+    def get_rows(s):
+        f = newest.get(s["num"])
+        if not f:
+            return None, ""
+        return parse_prices(decode_xml_bytes(http_get(f[0], binary=True))), f[1][:12]
+    return stores, get_rows
+
+
+LAIB_API = "https://laibcatalog.co.il/webapi"
+LAIB_CHAINS = {"victory": "7290696200003", "mahsanei-hashuk": "7290661400001", "h-cohen": "7290455000004"}
+
+
+def collect_laib(slug, a=None):
+    """Victory, Mahsanei HaShuk, H. Cohen: laibcatalog.co.il/<сеть>/index.html, JSON-API /webapi/api/getfiles и getbranches.
+    Файла магазинов нет — только номер и название (обычно город или район), поэтому координаты приблизительные."""
+    edi = LAIB_CHAINS[slug]
+    print("   %s: список филиалов и файлов…" % CHAIN_TITLES.get(slug, slug))
+    branches = json.loads(http_get("%s/api/getbranches?edi=%s" % (LAIB_API, edi)))
+    files = json.loads(http_get("%s/api/getfiles?edi=%s" % (LAIB_API, edi)))
+    newest = {}
+    for f in files:
+        if f.get("fileType") != "pricefull":
+            continue
+        n = str(int(f.get("branchNumber") or 0))
+        if n not in newest or f["fileDate"] > newest[n]["fileDate"]:
+            newest[n] = f
+    stores = []
+    for b in branches:
+        n = str(int(b.get("number") or 0))
+        name = (b.get("name") or "").strip()
+        if not name or "אינטרנט" in name or "משלוח" in name:
+            continue                                            # интернет-магазин — не точка на карте
+        name = re.sub(r"^\s*\d+\s*", "", name)                   # «1 ב"ש-בית אשל» -> «ב"ש-בית אשל»
+        city = name.replace("סניף", "").replace('ב"ש', "באר שבע").replace('ת"א', "תל אביב").replace('פ"ת', "פתח תקווה").strip(" -")
+        stores.append({"num": n, "name": name, "address": "", "city": city})
+    print("   филиалов: %d, с файлом цен: %d" % (len(stores), sum(1 for s in stores if s["num"] in newest)))
+
+    def get_rows(s):
+        f = newest.get(s["num"])
+        if not f:
+            return None, ""
+        url = "%s/%s/%s" % (LAIB_API, edi, urllib.parse.quote(f["fileName"]))
+        return parse_prices(decode_xml_bytes(http_get(url, binary=True))), re.sub(r"\D", "", f["fileDate"])[:12]
+    return stores, get_rows
+
+
+# Площадка binaprojects.com: у каждой сети свой поддомен, API одинаковый
+BINA_CHAINS = {"shefa-birkat-hashem": ("Shefa Birkat Hashem", "shefabirkathashem"), "mishnat-yosef": ("Mishnat Yosef", "ktshivuk"),
+               "super-sapir": ("Super Sapir", "supersapir"), "king-store": ("King Store", "kingstore"),
+               "maayan-2000": ("Maayan 2000", "maayan2000"), "zol-vebegadol": ("Zol VeBegadol", "zolvebegadol"),
+               "shuk-hayir": ("Shuk HaIr", "shuk-hayir"), "super-bareket": ("Super Bareket", "superbareket"),
+               "city-market-kg": ("City Market Kiryat Gat", "citymarketkiryatgat")}
+
+
+def _bina_post(base, path, data=None):
+    body = urllib.parse.urlencode(data or {}).encode()
+    req = urllib.request.Request(base + path, data=body, headers={"User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded"})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        return json.loads(r.read().decode("utf-8-sig"))
+
+
+def _bina_stamp(fn):
+    m = re.search(r"-(\d{8})-?(\d{4,6})\.", fn)
+    return (m.group(1) + m.group(2))[:12] if m else ""
+
+
+def collect_bina(slug, a=None):
+    """Сети на binaprojects.com: MainIO_Hok.aspx (список файлов, тип 1 — магазины, 4 — PriceFull), файлы в /Download/<имя>."""
+    title, host = BINA_CHAINS[slug]
+    base = "https://%s.binaprojects.com/" % host
+    print("   %s: список файлов…" % title)
+    sfiles = [f["FileNm"] for f in _bina_post(base, "MainIO_Hok.aspx", {"WStore": 0, "WDate": "", "WFileType": 1})]
+    if not sfiles:
+        print("   %s: нет файла магазинов" % title)
+        return [], None
+    raw = None
+    for sfn in sorted(sfiles, key=_bina_stamp, reverse=True)[:3]:   # самый свежий не скачался — берём предыдущий
+        try:
+            raw = http_get(base + "Download/" + sfn, binary=True)
+            break
+        except Exception as e:  # noqa: BLE001
+            print("   %s: %s не скачался (%s), пробую предыдущий" % (title, sfn, e))
+    if raw is None:
+        return [], None
+    stores = [s for s in parse_stores(decode_xml_bytes(raw))
+              if "אינטרנט" not in s["name"] and "אונליין" not in s["name"] and not s["address"].startswith("http")
+              and s["address"].strip().lower() not in ("", "unknown")]
+    newest = {}
+    for f in _bina_post(base, "MainIO_Hok.aspx", {"WStore": 0, "WDate": "", "WFileType": 4}):
+        m = re.match(r"PriceFull\d{13}-\d{3}-(\d+)-", f["FileNm"], re.I)
+        if not m:
+            continue
+        n = m.group(1).lstrip("0") or "0"
+        if n not in newest or _bina_stamp(f["FileNm"]) > _bina_stamp(newest[n]):
+            newest[n] = f["FileNm"]
+    print("   магазинов: %d, с файлом цен: %d" % (len(stores), sum(1 for s in stores if s["num"] in newest)))
+
+    def get_rows(s):
+        fn = newest.get(s["num"])
+        if not fn:
+            return None, ""
+        return parse_prices(decode_xml_bytes(http_get(base + "Download/" + fn, binary=True))), _bina_stamp(fn)
+    return stores, get_rows
+
+
+CARREFOUR = "https://prices.carrefour.co.il/"
+
+
+def collect_carrefour(a=None):
+    """Carrefour (бывшие Yenot Bitan и Mega): страница со списком файлов за день прямо в JS (const path, const files);
+    файлы лежат в /<ГГГГММДД>/<имя>. Если сегодня ещё пусто — берём вчера."""
+    files, path = [], ""
+    for back in range(3):
+        day = (datetime.now() - timedelta(days=back)).strftime("%d/%m/%Y")
+        page = http_get(CARREFOUR + ("?date=%s" % urllib.parse.quote(day) if back else ""))
+        mp, mf = re.search(r"const path = '(\d{8})'", page), re.search(r"const files = (\[.*?\]);", page, re.S)
+        if mp and mf:
+            path, files = mp.group(1), json.loads(mf.group(1))
+            if any(f["name"].startswith("PriceFull") for f in files):
+                break
+    sfn = next((f["name"] for f in files if f["name"].startswith("Stores")), None)
+    if not sfn:
+        print("   Carrefour: не нашёл файл магазинов")
+        return [], None
+    stores = [s for s in parse_stores(decode_xml_bytes(http_get(CARREFOUR + path + "/" + sfn, binary=True)))
+              if "אונליין" not in s["name"] and "אינטרנט" not in s["name"]]
+    newest = {}
+    for f in files:
+        m = re.match(r"PriceFull\d{13}-\d{3}-(\d+)-(\d{8})-(\d{6})", f["name"])
+        if m:
+            n = m.group(1).lstrip("0") or "0"
+            if n not in newest or m.group(2) + m.group(3) > newest[n][1]:
+                newest[n] = (f["name"], m.group(2) + m.group(3))
+    print("   Carrefour: магазинов %d, с файлом цен %d (файлы за %s)" % (len(stores), sum(1 for s in stores if s["num"] in newest), path))
+
+    def get_rows(s):
+        f = newest.get(s["num"])
+        if not f:
+            return None, ""
+        return parse_prices(decode_xml_bytes(http_get(CARREFOUR + path + "/" + f[0], binary=True))), f[1][:12]
+    return stores, get_rows
+
+
+def collect(slug, a=None):
+    """Сеть -> (stores, get_rows): по сайту, где она выкладывает файлы."""
+    if slug == "shufersal":
+        return collect_shufersal(a)
+    if slug == "hazi-hinam":
+        return collect_hazihinam(a)
+    if slug in LAIB_CHAINS:
+        return collect_laib(slug, a)
+    if slug in BINA_CHAINS:
+        return collect_bina(slug, a)
+    if slug == "carrefour":
+        return collect_carrefour(a)
+    return collect_cerberus(slug, a)
+
+
+CHAIN_TITLES = {"shufersal": "Shufersal", "rami-levy": "Rami Levy", "yochananof": "Yochananof", "hazi-hinam": "Hatzi Hinam", "victory": "Victory", "mahsanei-hashuk": "Mahsanei HaShuk", "h-cohen": "H. Cohen",
+                "osher-ad": "Osher Ad", "tiv-taam": "Tiv Taam", "carrefour": "Carrefour"}
+CHAIN_TITLES.update({k: v[0] for k, v in BINA_CHAINS.items()})
+CHAIN_TITLES.update({"keshet": "Keshet Teamim", "salach-dabach": "Salach Dabach", "freshmarket": "Freshmarket", "politzer": "Politzer"})
+# все сети, что собираем каждую ночь; сеть с недоступными файлами (зашифрованы, сайт сломан) просто пропускается
+DEFAULT_CHAINS = ["shufersal", "rami-levy", "hazi-hinam", "victory", "mahsanei-hashuk", "h-cohen", "carrefour"] + list(BINA_CHAINS) + \
+                 ["yochananof", "osher-ad", "politzer", "freshmarket", "tiv-taam", "keshet", "salach-dabach"]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--city", default="", help="часть названия города или адреса магазина (иврит), например: תל אביב")
-    ap.add_argument("--chains", default="shufersal,rami-levy,yochananof",
-                    help="какие сети брать, через запятую (по умолчанию: shufersal,rami-levy,yochananof)")
+    ap.add_argument("--chains", default=",".join(DEFAULT_CHAINS),
+                    help="какие сети брать, через запятую (по умолчанию все из DEFAULT_CHAINS)")
     ap.add_argument("--max-stores", type=int, default=6, help="сколько магазинов брать от КАЖДОЙ сети (по умолчанию 6)")
     ap.add_argument("--min-stores", type=int, default=1, help="оставить товары, которые есть минимум в N магазинах")
     ap.add_argument("--out", default=os.path.join(HERE, "data", "prices.json"))
@@ -263,7 +472,7 @@ def main():
     for ci, slug in enumerate(chains_used, 1):
         print("\n[%d/%d] сеть %s" % (ci, len(chains_used), CHAIN_TITLES.get(slug, slug)))
         try:
-            stores, get_rows = collect_shufersal(a) if slug == "shufersal" else collect_cerberus(slug, a)
+            stores, get_rows = collect(slug, a)
         except Exception as e:  # noqa: BLE001
             print("   !! сеть %s пропущена: %s" % (slug, e))
             continue

@@ -1,0 +1,5 @@
+{
+  "_": "Сети, которые показываются при выборе «Кашерные». Список решает владелец приложения; сети не отсюда видны только в «Все сети».",
+  "kosher": ["shufersal", "rami-levy", "yochananof", "osher-ad", "hazi-hinam", "victory", "mahsanei-hashuk",
+             "shefa-birkat-hashem", "mishnat-yosef", "politzer", "maayan-2000", "zol-vebegadol"]
+}

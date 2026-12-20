@@ -17,7 +17,7 @@ struct GoScreen: View {
                         } label: {
                             Label(app.t("gm"), systemImage: "map").frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.bordered)
+                        .zgButton()
                     }
                 }
             }

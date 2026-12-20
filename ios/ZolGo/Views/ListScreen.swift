@@ -14,6 +14,7 @@ struct ListScreen: View {
             VStack(alignment: .leading, spacing: 14) {
                 header
                 dataNote
+                kosherPicker
                 searchField
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty { results }
                 Text(app.t("cart")).font(.title3.bold()).padding(.top, 6)
@@ -34,11 +35,22 @@ struct ListScreen: View {
             if !searchFocused || query.isEmpty { findBar }
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
-        .task(id: "\(query)|\(app.region ?? "")|\(app.info?.updated ?? "")|\(app.info?.nItems ?? 0)|\(app.updating)") {
+        .task(id: "\(query)|\(app.kosherOnly)|\(app.region ?? "")|\(app.info?.updated ?? "")|\(app.info?.nItems ?? 0)|\(app.updating)") {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
             hits = await app.search(query)
         }
+    }
+
+    /// Какие сети учитывать: все или только кашерные. На виду, над поиском.
+    private var kosherPicker: some View {
+        @Bindable var app = app
+        return Picker(app.t("chainsPick"), selection: $app.kosherOnly) {
+            Text(app.t("chainsAll")).tag(false)
+            Text(app.t("chainsKosher")).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel(app.t("chainsPick"))
     }
 
     private var header: some View {
@@ -94,7 +106,7 @@ struct ListScreen: View {
             }
         }
         .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+        .zgGlassField()
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(searchFocused ? Theme.accent : .clear, lineWidth: 2))
     }
 
@@ -162,11 +174,9 @@ struct ListScreen: View {
             }
             .frame(maxWidth: .infinity, minHeight: 50)
         }
-        .buttonStyle(.borderedProminent)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .zgPrimaryButton()
         .disabled(app.cart.isEmpty || app.info == nil || finding)
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(.bar)
+        .zgBottomBar()
     }
 }
 
@@ -191,7 +201,7 @@ struct CartRow: View {
                 .fixedSize()
                 Spacer()
                 Button(app.t(line.anyBrand ? "any" : "exact")) { app.toggleBrand(line) }
-                    .buttonStyle(.bordered)
+                    .zgButton()
                     .controlSize(.small)
             }
         }

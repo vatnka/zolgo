@@ -6,7 +6,8 @@ var ZB = (function () {
   var DATA = { items: [], stores: [], demo: true }, IDX = {};
   var TR = {}, TRC = {}, TRLOW = [];   // перевод названий на язык интерфейса: штрихкод -> текст / значок от ИИ
   var C = window.ZolCategories;
-  var IMG = {}, SIM = null;            // фото по штрихкоду (Open Food Facts) и «похожие» по виду товара
+  var IMG = {}, SIM = null;
+  var KOS = false, OK = null;          // выбор «только кашерные сети»; OK — магазины, которые сейчас разрешены (null — все)            // фото по штрихкоду (Open Food Facts) и «похожие» по виду товара
 
   /* Фото товара: своё по штрихкоду; нет — фото такого же товара другого бренда (тот же вид и размер,
      см. keyOf в engine.js); нет и такого — того же вида любого размера. sim = true, если фото не его. */
@@ -59,7 +60,15 @@ var ZB = (function () {
     var m = /^([\d.]+)\s+\d*\s*(.+)$/.exec(q || ""); if (!m) return q || "";
     var a = parseFloat(m[1]); return (a % 1 ? String(Math.round(a * 100) / 100) : String(a)) + " " + m[2].trim();
   }
-  function minPrice(it) { var m = 0; for (var k in it.p) if (it.p[k] > 0 && (!m || it.p[k] < m)) m = it.p[k]; return m; }
+  function allowedStores() {
+    OK = null;
+    if (!KOS || !DATA.kosher) return;    // старые данные без списка кашерных сетей — не фильтруем, чтобы не скрыть всё
+    var kos = {}; (DATA.kosher || []).forEach(function (c) { kos[c] = 1; });
+    OK = {}; DATA.stores.forEach(function (st) { if (kos[st.chain]) OK[st.id] = 1; });
+  }
+  function sold(it) { if (!OK) return true; for (var k in it.p) if (OK[k]) return true; return false; }
+  function setKosher(on) { KOS = !!on; allowedStores(); return String(KOS); }
+  function minPrice(it) { var m = 0; for (var k in it.p) if (it.p[k] > 0 && (!OK || OK[k]) && (!m || it.p[k] < m)) m = it.p[k]; return m; }
   function hit(it) {
     var ph = photo(it);
     return { b: it.b, n: it.n, q: fq(it.q), min: minPrice(it), t: TR[it.b] || null, i: icon(it), img: ph.img, sim: ph.sim };
@@ -77,6 +86,7 @@ var ZB = (function () {
   function load(text) {
     DATA = JSON.parse(text); IDX = {}; SIM = null;
     DATA.items.forEach(function (x) { x.n0 = x.n; x.n = E.fixName(x.n); IDX[x.b] = x; });
+    allowedStores();
     return info();
   }
   function info() {
@@ -109,8 +119,9 @@ var ZB = (function () {
   function search(q, limit) {
     limit = limit || 15;
     var heb = /[\u0590-\u05FF]/.test(q), seen = {}, out = [];
-    var a = heb ? E.search(DATA.items, q, AL, limit) : searchTr(q, limit);
-    var b = heb ? [] : E.search(DATA.items, q, AL, limit);   // синонимы («молоко» -> חלב), если перевода ещё нет
+    var pool = OK ? DATA.items.filter(sold) : DATA.items;      // при «кашерных» — только то, что там продаётся
+    var a = heb ? E.search(pool, q, AL, limit) : searchTr(q, limit * 3).filter(sold).slice(0, limit);
+    var b = heb ? [] : E.search(pool, q, AL, limit);   // синонимы («молоко» -> חלב), если перевода ещё нет
     a.concat(b).forEach(function (it) { if (!seen[it.b] && out.length < limit) { seen[it.b] = 1; out.push(it); } });
     return JSON.stringify(out.map(hit));
   }
@@ -156,7 +167,8 @@ var ZB = (function () {
       var it = idx[l.b] || { b: l.b, n: l.n || l.b, m: "", q: "", u: "", p: {} };
       return { query: l.query || "", item: it, mode: l.mode, qty: l.qty, key: l.b };
     });
-    var r = E.solve({ cart: cart, items: items, stores: DATA.stores, aliases: AL, home: a.home, settings: a.settings });
+    var stores = OK ? DATA.stores.filter(function (st) { return OK[st.id]; }) : DATA.stores;
+    var r = E.solve({ cart: cart, items: items, stores: stores, aliases: AL, home: a.home, settings: a.settings });
     if (r.empty) return JSON.stringify({ empty: true, altLacks: 0 });
     return JSON.stringify({ empty: false, rec: plan(r.rec), alt: plan(r.alt), savings: r.savings, altLacks: r.altLacks || 0 });
   }
@@ -170,5 +182,5 @@ var ZB = (function () {
   function langs() { return JSON.stringify(Object.keys(L).map(function (k) { return { id: k, n: L[k].n, rtl: !!window.ZOL_RTL[k] }; })); }
   function cities() { return JSON.stringify(window.ZOL_CITIES); }
 
-  return { load: load, loadTr: loadTr, loadImg: loadImg, info: info, search: search, item: item, solve: solve, strings: strings, langs: langs, cities: cities };
+  return { load: load, setKosher: setKosher, loadTr: loadTr, loadImg: loadImg, info: info, search: search, item: item, solve: solve, strings: strings, langs: langs, cities: cities };
 })();

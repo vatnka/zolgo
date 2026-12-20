@@ -34,6 +34,13 @@ REGIONS = [
 ]
 
 
+
+# кашерные сети (выбор «Кашерные» в приложении) — список в data/kosher.json
+try:
+    KOSHER = set(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "kosher.json"), encoding="utf-8"))["kosher"])
+except (OSError, ValueError, KeyError):
+    KOSHER = set()
+
 def km(a_lat, a_lon, b_lat, b_lon):
     t = math.pi / 180
     d_lat, d_lon = (b_lat - a_lat) * t, (b_lon - a_lon) * t
@@ -104,18 +111,19 @@ def build(chains, collect, locate, regions, max_per_region=0, log=print, only_ci
                 reg_items.append(dict(it, p=p))
         region_chains = sorted({st["chain"] for st in stores})
         out[reg["id"]] = {"demo": False, "updated": updated, "region": reg["id"],
-                          "chains": {c: chains_out[c] for c in region_chains}, "stores": stores, "items": reg_items}
+                          "chains": {c: chains_out[c] for c in region_chains}, "kosher": [c for c in region_chains if c in KOSHER],
+                          "stores": stores, "items": reg_items}
         index_regions.append({"id": reg["id"], "n": reg["n"], "lat": reg["lat"], "lon": reg["lon"], "radiusKm": reg["r"],
                               "file": "regions/%s.json" % reg["id"], "stores": len(stores), "items": len(reg_items),
                               "chains": region_chains})
     index = {"version": 1, "updated": updated, "generated": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-             "chains": chains_out, "regions": index_regions}
+             "chains": chains_out, "kosher": sorted(c for c in chains_out if c in KOSHER), "regions": index_regions}
     return index, out
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--chains", default="shufersal,rami-levy,yochananof")
+    ap.add_argument("--chains", default=",".join(fp.DEFAULT_CHAINS))
     ap.add_argument("--regions", default="", help="только эти регионы, через запятую (по умолчанию все)")
     ap.add_argument("--max-per-region", type=int, default=0, help="не больше N магазинов в регионе (для быстрой проверки)")
     ap.add_argument("--only-city", default="", help="только магазины, где в городе/названии/адресе есть это слово (для быстрой проверки)")
@@ -129,7 +137,7 @@ def main():
     cache = {k: v for k, v in cache.items() if v and len(v) >= 2}
 
     def collect(slug):
-        return fp.collect_shufersal(None) if slug == "shufersal" else fp.collect_cerberus(slug, None)
+        return fp.collect(slug, None)
 
     def locate(s):
         s["cityName"] = fp.city_name(s.get("city", ""))

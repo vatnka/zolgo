@@ -31,6 +31,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -60,7 +63,8 @@ fun ProductLabel(
             } else {
                 Text(name, color = z.ink, textDecoration = deco)
             }
-            if (detail.isNotEmpty()) Text(detail, color = z.muted, style = MaterialTheme.typography.bodySmall)
+            // размер на иврите («175 מיליליטר») иначе развернул бы всю строку справа налево: направление — как у интерфейса
+            if (detail.isNotEmpty()) Text(isolate(detail, uiDirection()), color = z.muted, style = MaterialTheme.typography.bodySmall.copy(textDirection = uiDirection()))
         }
     }
 }
@@ -114,4 +118,14 @@ fun ProductThumb(icon: String?, img: String?, sim: Boolean, simText: String) {
             }
         }
     }
+}
+
+/** Направление текста по языку интерфейса (а не по первой букве строки). */
+@Composable
+fun uiDirection(): TextDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextDirection.Rtl else TextDirection.Ltr
+
+/** Каждую часть строки «размер · цена» изолируем (LRI/RLI … PDI): иначе «1 ליטר · 7.35 ₪» склеивается в «1 7.35 · ליטר ₪». */
+fun isolate(detail: String, dir: TextDirection): String {
+    val open = if (dir == TextDirection.Rtl) "\u2067" else "\u2066"
+    return detail.split(" · ").joinToString(" · ") { open + it + "\u2069" }
 }

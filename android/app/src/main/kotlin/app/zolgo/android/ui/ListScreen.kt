@@ -37,6 +37,9 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -142,7 +145,12 @@ fun ListScreen(app: AppState) {
                     Text(app.t("cart"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
                         color = z.ink, modifier = Modifier.padding(top = 6.dp))
                 }
-                if (app.cart.isEmpty()) item { Text(app.t("cartEmpty"), color = z.muted) }
+                if (app.cart.isEmpty()) item {
+                    ZCard {
+                        Text(app.t("hintTitle"), fontWeight = FontWeight.Bold, color = z.ink)
+                        HintSteps(app)
+                    }
+                }
                 items(app.cart, key = { "cart-" + it.code }) { line -> CartRow(app, line) }
                 item { SettingsButton(app) { showSettings = true } }
             }
@@ -169,6 +177,7 @@ fun ListScreen(app: AppState) {
         }
     }
     if (showSettings) SettingsSheet(app) { showSettings = false }
+    if (app.showWelcome) WelcomeSheet(app)
 }
 
 @Composable
@@ -241,21 +250,62 @@ private fun HitRow(app: AppState, p: Product, inCart: Boolean, onAdd: () -> Unit
     }
 }
 
-/** Строка списка покупок: количество, «любой бренд / именно этот», удалить. */
+/** Строка списка покупок в одну строку: товар, «любой бренд / именно этот» под названием, количество справа
+ *  (на «1» минус превращается в корзину — удалить). */
 @Composable
 private fun CartRow(app: AppState, line: CartLine) {
     val z = LocalZ.current
-    ZCard {
-        Row(verticalAlignment = Alignment.Top) {
-            ProductLabel(line.name, line.tr, line.icon, line.img, line.sim, app.t("simPhoto"), Modifier.weight(1f), detail = line.size)
-            IconButton(onClick = { app.remove(line) }) { Icon(Icons.Filled.Close, "Remove", tint = Color(0xFFD32F2F)) }
+    Row(
+        Modifier.fillMaxWidth().background(z.card, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ProductLabel(line.name, line.tr, line.icon, line.img, line.sim, app.t("simPhoto"), detail = line.size)
+            Row(
+                Modifier.padding(start = 54.dp).background(z.soft, RoundedCornerShape(50)).clickable { app.toggleBrand(line) }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(if (line.anyBrand) Icons.Filled.Autorenew else Icons.Filled.Verified, null, tint = z.accent, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(app.t(if (line.anyBrand) "any" else "exact"), color = z.accent, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { app.setQty(line, line.qty - 1) }, enabled = line.qty > 1) { Icon(Icons.Filled.Remove, "−") }
-            Text("×${line.qty}", color = z.ink, fontWeight = FontWeight.SemiBold)
-            IconButton(onClick = { app.setQty(line, line.qty + 1) }, enabled = line.qty < 20) { Icon(Icons.Filled.Add, "+") }
-            Spacer(Modifier.weight(1f))
-            FilledTonalButton(onClick = { app.toggleBrand(line) }) { Text(app.t(if (line.anyBrand) "any" else "exact")) }
+        Spacer(Modifier.width(4.dp))
+        QtyControl(
+            line.qty,
+            minus = { if (line.qty <= 1) app.remove(line) else app.setQty(line, line.qty - 1) },
+            plus = { app.setQty(line, line.qty + 1) },
+        )
+    }
+}
+
+/** «− 2 +» в капсуле; на 1 вместо минуса — корзина. */
+@Composable
+private fun QtyControl(qty: Int, minus: () -> Unit, plus: () -> Unit) {
+    val z = LocalZ.current
+    Row(Modifier.background(z.bg, RoundedCornerShape(50)), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = minus, modifier = Modifier.size(40.dp)) {
+            if (qty <= 1) Icon(Icons.Filled.DeleteOutline, "Remove", tint = Color(0xFFD32F2F))
+            else Icon(Icons.Filled.Remove, "−", tint = z.ink)
+        }
+        Text("$qty", color = z.ink, fontWeight = FontWeight.SemiBold)
+        IconButton(onClick = plus, enabled = qty < 20, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Add, "+", tint = z.ink) }
+    }
+}
+
+/** Три шага «как это работает» (пустой список и первый запуск). */
+@Composable
+fun HintSteps(app: AppState) {
+    val z = LocalZ.current
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(app.t("hint1"), app.t("hint2", app.t("find")), app.t("hint3")).forEachIndexed { i, text ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(26.dp).background(z.accent, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                }
+                Text(text, color = z.ink)
+            }
         }
     }
 }

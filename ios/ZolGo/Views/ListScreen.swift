@@ -19,7 +19,10 @@ struct ListScreen: View {
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty { results }
                 Text(app.t("cart")).font(.title3.bold()).padding(.top, 6)
                 if app.cart.isEmpty {
-                    Text(app.t("cartEmpty")).foregroundStyle(.secondary)
+                    Card {
+                        Text(app.t("hintTitle")).bold().foregroundStyle(Theme.ink)
+                        HintSteps()
+                    }
                 }
                 ForEach(app.cart) { line in CartRow(line: line) }
                 settingsButton
@@ -35,6 +38,7 @@ struct ListScreen: View {
             if !searchFocused || query.isEmpty { findBar }
         }
         .sheet(isPresented: $showSettings) { SettingsSheet() }
+        .background { WelcomeHost() }
         .task(id: "\(query)|\(app.kosherOnly)|\(app.region ?? "")|\(app.info?.updated ?? "")|\(app.info?.nItems ?? 0)|\(app.updating)") {
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
@@ -180,30 +184,140 @@ struct ListScreen: View {
     }
 }
 
-/// Строка списка покупок: количество, «любой бренд / именно этот», удалить.
+/// Строка списка покупок в одну строку: товар, «любой бренд / именно этот» под названием, количество справа
+/// (на «1» минус превращается в корзину — удалить).
 struct CartRow: View {
     @Environment(AppState.self) private var app
     let line: CartLine
 
     var body: some View {
-        Card {
-            HStack(alignment: .top) {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 ProductLabel(name: line.name, translated: line.tr, icon: line.icon, img: line.img, sim: line.sim, detail: line.size)
-                Spacer()
-                Button(role: .destructive) { app.remove(line) } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Remove")
-            }
-            HStack {
-                Stepper(value: Binding(get: { line.qty }, set: { app.setQty(line, $0) }), in: 1...20) {
-                    Text("×\(line.qty)").monospacedDigit()
+                Button { app.toggleBrand(line) } label: {
+                    Label(app.t(line.anyBrand ? "any" : "exact"), systemImage: line.anyBrand ? "arrow.triangle.2.circlepath" : "checkmark.seal")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Theme.soft, in: Capsule())
+                        .foregroundStyle(Theme.accent)
                 }
-                .fixedSize()
-                Spacer()
-                Button(app.t(line.anyBrand ? "any" : "exact")) { app.toggleBrand(line) }
-                    .zgButton()
-                    .controlSize(.small)
+                .buttonStyle(.plain)
+                .padding(.leading, 54)
             }
+            Spacer(minLength: 4)
+            QtyControl(qty: line.qty,
+                       minus: { line.qty <= 1 ? app.remove(line) : app.setQty(line, line.qty - 1) },
+                       plus: { app.setQty(line, line.qty + 1) })
         }
+        .padding(12)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+/// «− 2 +» в капсуле; на 1 вместо минуса — корзина.
+struct QtyControl: View {
+    let qty: Int
+    let minus: () -> Void
+    let plus: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: minus) {
+                Image(systemName: qty <= 1 ? "trash" : "minus").frame(width: 32, height: 32)
+            }
+            .foregroundStyle(qty <= 1 ? Color.red : Theme.ink)
+            .accessibilityLabel(qty <= 1 ? "Remove" : "−")
+            Text("\(qty)").font(.body.weight(.semibold)).monospacedDigit().frame(minWidth: 18)
+            Button(action: plus) { Image(systemName: "plus").frame(width: 32, height: 32) }
+                .foregroundStyle(Theme.ink)
+                .disabled(qty >= 20)
+                .accessibilityLabel("+")
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 4)
+        .background(Theme.bg, in: Capsule())
+    }
+}
+
+/// Три шага «как это работает» (пустой список и первый запуск).
+struct HintSteps: View {
+    @Environment(AppState.self) private var app
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            step(1, app.t("hint1"))
+            step(2, app.t("hint2", app.t("find")))
+            step(3, app.t("hint3"))
+        }
+    }
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(spacing: 10) {
+            Text("\(n)").font(.subheadline.bold()).foregroundStyle(.white)
+                .frame(width: 26, height: 26).background(Theme.accent, in: Circle())
+            Text(text).foregroundStyle(Theme.ink)
+        }
+    }
+}
+
+/// Держит лист первого запуска (отдельный view, чтобы не спорить с листом настроек).
+private struct WelcomeHost: View {
+    @Environment(AppState.self) private var app
+    var body: some View {
+        @Bindable var app = app
+        Color.clear.sheet(isPresented: $app.showWelcome, onDismiss: { app.finishWelcome() }) { WelcomeSheet() }
+    }
+}
+
+/// Первый запуск: что умеет приложение и где вы — определить место или выбрать город.
+struct WelcomeSheet: View {
+    @Environment(AppState.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    Logo(size: 52)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.t("title")).font(.title.bold()).foregroundStyle(Theme.ink)
+                        Text(app.t("tag")).foregroundStyle(.secondary)
+                    }
+                }
+                Text(app.t("hintTitle")).font(.headline).padding(.top, 4)
+                HintSteps()
+                Text(app.t("home")).font(.headline).padding(.top, 8)
+                Button {
+                    Task { await app.locateMe(); if app.locate == .ok { dismiss() } }
+                } label: {
+                    HStack {
+                        Label(app.locate == .busy ? app.t("locating") : app.t("locate"), systemImage: "location.fill")
+                        if app.locate == .busy { ProgressView() }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .zgButton()
+                .disabled(app.locate == .busy)
+                if app.locate == .failed {
+                    Text(app.t("locFail")).font(.footnote).foregroundStyle(Theme.warn)
+                }
+                Text(app.t("city")).font(.subheadline).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
+                    ForEach(app.cities) { c in
+                        Button { app.pickCity(c); dismiss() } label: {
+                            Text(c.name(app.lang)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 36)
+                        }
+                        .zgButton()
+                        .tint(app.cityId == c.id ? Theme.accent : Theme.ink)
+                    }
+                }
+                Button { dismiss() } label: {
+                    Text(app.t("start")).bold().frame(maxWidth: .infinity, minHeight: 50)
+                }
+                .zgPrimaryButton()
+                .padding(.top, 8)
+            }
+            .padding(20)
+        }
+        .background(Theme.bg)
+        .environment(\.layoutDirection, app.isRTL ? .rightToLeft : .leftToRight)
     }
 }

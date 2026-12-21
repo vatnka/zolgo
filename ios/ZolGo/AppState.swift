@@ -55,6 +55,10 @@ final class AppState {
     var unavailable: Set<String> = []
     var chosenPlan: Plan? { choice == .alt ? (result?.alt ?? result?.rec) : result?.rec }
 
+    /// Лист первого запуска: что умеет приложение и где вы.
+    var showWelcome = false
+    func finishWelcome() { showWelcome = false; UserDefaults.standard.set(true, forKey: "welcomed") }
+
     private let location = LocationService()
 
     // MARK: запуск
@@ -69,6 +73,7 @@ final class AppState {
             lang = languages.contains { $0.id == phone } ? phone : "he"   // язык телефона, иначе иврит
         }
         await reloadStrings()
+        showWelcome = !UserDefaults.standard.bool(forKey: "welcomed") && cart.isEmpty
         await engine.setKosher(kosherOnly)
         // сначала то, что уже есть на телефоне (последний скачанный регион или встроенные цены), потом обновление
         let saved = UserDefaults.standard.string(forKey: Keys.region)
@@ -151,7 +156,7 @@ final class AppState {
     private func refreshCartTitles() async {
         for i in cart.indices {
             if let p = await Engine.shared.product(cart[i].code) {
-                cart[i].tr = p.t; cart[i].icon = p.i; cart[i].img = p.img; cart[i].sim = p.sim
+                cart[i].tr = p.t; cart[i].icon = p.i; cart[i].img = p.img; cart[i].sim = p.sim; cart[i].size = p.q
             } else if lang == "he" {
                 cart[i].tr = nil
             }

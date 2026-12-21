@@ -48,21 +48,30 @@ struct ResultScreen: View {
         }
     }
 
+    /// Сверху — сколько стоит корзина и что это даёт; ниже — магазины и товары.
     private func fullRecCard(_ r: SolveResult, _ o: Plan) -> some View {
         Card {
             Tag(text: app.t("rec"))
+            Text(app.t("basket")).font(.subheadline).foregroundStyle(.secondary).padding(.top, 2)
+            Text(Theme.money(o.basket))
+                .font(.system(size: 40, weight: .bold, design: .rounded))
+                .foregroundStyle(Theme.ink)
+            Text("+ \(app.t("travel")) \(Theme.money(o.travel)) · \(app.t("km", Int(o.km.rounded()))) · \(app.t("min", Int(o.min.rounded())))")
+                .font(.footnote).foregroundStyle(.secondary)
             if let sv = r.savings {
-                Text(sv >= 1 ? Theme.money(sv) : "0")
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
-                    .foregroundStyle(Theme.accent)
-                Text(sv >= 1 ? app.t("saveSub") : app.t("none")).foregroundStyle(.secondary)
+                if sv >= 1 {
+                    Label("\(app.t("save")): \(Theme.money(sv))", systemImage: "arrow.down.circle.fill")
+                        .font(.headline).foregroundStyle(Theme.accent).padding(.top, 2)
+                    Text(app.t("saveSub")).font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Label(app.t("none"), systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).padding(.top, 2)
+                }
             } else {
                 Text(app.t("split")).foregroundStyle(.secondary).padding(.top, 4)
             }
             Divider().padding(.vertical, 4)
             ForEach(o.stores) { st in StoreBlock(store: st, details: true) }
-            Text("\(app.t("basket")) \(Theme.money(o.basket)) · \(app.t("travel")) \(Theme.money(o.travel)) · \(app.t("km", Int(o.km.rounded()))) · \(app.t("min", Int(o.min.rounded())))")
-                .font(.footnote).foregroundStyle(.secondary)
             Text(app.t("est")).font(.caption).foregroundStyle(.tertiary)
             if !o.missing.isEmpty {
                 Text(app.t("miss")).bold().padding(.top, 6)

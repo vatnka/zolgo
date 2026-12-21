@@ -59,6 +59,10 @@ class AppState(application: Application) : AndroidViewModel(application) {
     var result by mutableStateOf<SolveResult?>(null); private set
     var choice by mutableStateOf(Choice.Rec); private set
     var unavailable by mutableStateOf(setOf<String>()); private set
+    /** Лист первого запуска: что умеет приложение и где вы. */
+    var showWelcome by mutableStateOf(false); private set
+    fun finishWelcome() { showWelcome = false; prefs.edit { putBoolean("welcomed", true) } }
+
     val chosenPlan: Plan? get() = if (choice == Choice.Alt) (result?.alt ?: result?.rec) else result?.rec
 
     init {
@@ -76,6 +80,7 @@ class AppState(application: Application) : AndroidViewModel(application) {
             lang = if (languages.any { it.id == phone }) phone else "he"     // язык телефона, иначе иврит
         }
         reloadStrings()
+        showWelcome = !prefs.getBoolean("welcomed", false) && cart.isEmpty()
         engine.setKosher(kosherOnly)
         // сначала то, что уже есть на телефоне (последний скачанный регион или встроенные цены), потом обновление
         val saved = prefs.getString(K_REGION, null)
@@ -162,7 +167,7 @@ class AppState(application: Application) : AndroidViewModel(application) {
         cart = cart.map { line ->
             val p = engine.product(line.code)
             when {
-                p != null -> line.copy(tr = p.t, icon = p.i, img = p.img, sim = p.sim)
+                p != null -> line.copy(tr = p.t, icon = p.i, img = p.img, sim = p.sim, size = p.q)
                 lang == "he" -> line.copy(tr = null)
                 else -> line
             }

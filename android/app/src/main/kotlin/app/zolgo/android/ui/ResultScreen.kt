@@ -16,6 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.ArrowCircleDown
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
@@ -101,22 +103,35 @@ private fun RecCard(app: AppState, r: SolveResult, o: Plan) {
         }
         return
     }
+    // сверху — сколько стоит корзина и что это даёт; ниже — магазины и товары
     ZCard {
         Tag(app.t("rec"))
+        Text(app.t("basket"), color = z.muted, modifier = Modifier.padding(top = 2.dp))
+        Text(money(o.basket), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = z.ink)
+        Text(
+            "+ ${app.t("travel")} ${money(o.travel)} · " +
+                "${app.t("km", o.km.roundToInt())} · ${app.t("min", o.min.roundToInt())}",
+            style = MaterialTheme.typography.bodySmall, color = z.muted,
+        )
         val sv = r.savings
         if (sv != null) {
-            Text(if (sv >= 1) money(sv) else "0", fontSize = 44.sp, fontWeight = FontWeight.Bold, color = z.accent)
-            Text(if (sv >= 1) app.t("saveSub") else app.t("none"), color = z.muted)
+            if (sv >= 1) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    Icon(Icons.Filled.ArrowCircleDown, null, tint = z.accent)
+                    Text(" ${app.t("save")}: ${money(sv)}", color = z.accent, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                }
+                Text(app.t("saveSub"), style = MaterialTheme.typography.bodySmall, color = z.muted)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    Icon(Icons.Filled.CheckCircle, null, tint = z.accent)
+                    Text(" ${app.t("none")}", color = z.accent, fontWeight = FontWeight.SemiBold)
+                }
+            }
         } else {
             Text(app.t("split"), color = z.muted, modifier = Modifier.padding(top = 4.dp))
         }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))
         o.stores.forEach { StoreBlock(app, it) }
-        Text(
-            "${app.t("basket")} ${money(o.basket)} · ${app.t("travel")} ${money(o.travel)} · " +
-                "${app.t("km", o.km.roundToInt())} · ${app.t("min", o.min.roundToInt())}",
-            style = MaterialTheme.typography.bodySmall, color = z.muted,
-        )
         Text(app.t("est"), style = MaterialTheme.typography.labelSmall, color = z.muted.copy(alpha = 0.7f))
         if (o.missing.isNotEmpty()) {
             Text(app.t("miss"), fontWeight = FontWeight.Bold, color = z.ink, modifier = Modifier.padding(top = 6.dp))

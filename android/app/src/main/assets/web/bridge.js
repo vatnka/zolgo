@@ -56,9 +56,20 @@ var ZB = (function () {
     return C ? C.iconOf(it.n) : "🛒";
   }
 
-  function fq(q) {   // «439.00 100 גרם» -> «439 גרם»
-    var m = /^([\d.]+)\s+\d*\s*(.+)$/.exec(q || ""); if (!m) return q || "";
-    var a = parseFloat(m[1]); return (a % 1 ? String(Math.round(a * 100) / 100) : String(a)) + " " + m[2].trim();
+  /* Размер упаковки для показа: «439.00 100 גרם» -> «439 г» (единица на языке интерфейса, 1000 г -> 1 кг).
+     Пусто, если размер ничего не говорит («1 יחידות», «לא ידוע») или уже есть в названии («Молоко 1 л»). */
+  var UNITS = { "גרם": "uG", "מיליליטר": "uMl", "קילוגרם": "uKg", "ליטר": "uL", "מטרים": "uM", "ס\"מ": "uCm" };
+  var U = {};          // тексты текущего языка (ставит strings())
+  function fq(q, title) {
+    var m = /^([\d.]+)\s+\d*\s*(.+)$/.exec(q || ""); if (!m) return "";
+    var a = parseFloat(m[1]), key = UNITS[m[2].trim()];
+    if (!key || !(a > 0)) return "";
+    if (key === "uG" && a >= 1000) { a /= 1000; key = "uKg"; }
+    if (key === "uMl" && a >= 1000) { a /= 1000; key = "uL"; }
+    var num = String(Math.round(a * 100) / 100);
+    // в названии уже есть это число рядом с единицей: «1L», «439 גרם», «1.5 л»
+    if (title && new RegExp("(^|[^\\d.,])" + num.replace(".", "[.,]") + "\\s?[^\\s\\d.,%]").test(title)) return "";
+    return num + " " + (U[key] || m[2].trim());
   }
   function allowedStores() {
     OK = null;
@@ -71,7 +82,7 @@ var ZB = (function () {
   function minPrice(it) { var m = 0; for (var k in it.p) if (it.p[k] > 0 && (!OK || OK[k]) && (!m || it.p[k] < m)) m = it.p[k]; return m; }
   function hit(it) {
     var ph = photo(it);
-    return { b: it.b, n: it.n, q: fq(it.q), min: minPrice(it), t: TR[it.b] || null, i: icon(it), img: ph.img, sim: ph.sim };
+    return { b: it.b, n: it.n, q: fq(it.q, TR[it.b] || it.n), min: minPrice(it), t: TR[it.b] || null, i: icon(it), img: ph.img, sim: ph.sim };
   }
 
   /* Файл переводов региона: {"lang", "t": {b: текст}, "c": {b: значок}}. Пустая строка — ничего.
@@ -135,7 +146,7 @@ var ZB = (function () {
         var s = x.store;
         return { id: s.id, name: s.name, chain: (DATA.chains || {})[s.chain] || s.chain || "", city: /^\d+$/.test(s.city || "") ? "" : (s.city || ""), address: s.address || "",
           lat: s.lat, lon: s.lon, approx: !!s.approx, km: x.r.km, min: x.r.min, sum: x.sum,
-          lines: x.lines.map(function (ln) { return { key: ln.line.key, name: ln.item.n, t: TR[ln.item.b] || null, i: icon(ln.item), img: photo(ln.item).img, sim: photo(ln.item).sim, size: fq(ln.item.q), price: ln.price, qty: ln.line.qty, cost: ln.cost }; }) };
+          lines: x.lines.map(function (ln) { return { key: ln.line.key, name: ln.item.n, t: TR[ln.item.b] || null, i: icon(ln.item), img: photo(ln.item).img, sim: photo(ln.item).sim, size: fq(ln.item.q, TR[ln.item.b] || ln.item.n), price: ln.price, qty: ln.line.qty, cost: ln.cost }; }) };
       }) };
   }
 
@@ -177,6 +188,7 @@ var ZB = (function () {
     var o = {}, k, en = L.en, cur = L[lang] || {};
     for (k in en) o[k] = en[k];
     for (k in cur) o[k] = cur[k];
+    U = o;
     return JSON.stringify(o);
   }
   function langs() { return JSON.stringify(Object.keys(L).map(function (k) { return { id: k, n: L[k].n, rtl: !!window.ZOL_RTL[k] }; })); }

@@ -214,6 +214,27 @@ def collect_shufersal(a, cache_unused=None):
     return stores, get_rows
 
 
+STORES_CACHE = os.environ.get("ZOLGO_STORES_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "zolgo", "stores")
+
+
+def stores_cache_save(slug, stores):
+    """Последний удачный список магазинов сети: сети иногда день-два не выкладывают файл магазинов, а цены выкладывают."""
+    if not stores:
+        return
+    try:
+        os.makedirs(STORES_CACHE, exist_ok=True)
+        json.dump(stores, open(os.path.join(STORES_CACHE, slug + ".json"), "w", encoding="utf-8"), ensure_ascii=False)
+    except OSError:
+        pass
+
+
+def stores_cache_load(slug):
+    try:
+        return json.load(open(os.path.join(STORES_CACHE, slug + ".json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def collect_cerberus(slug, a):
     import cerberus
     name, chain_id, user, pw = cerberus.CHAINS[slug]
@@ -222,7 +243,10 @@ def collect_cerberus(slug, a):
     rows = cb.list_dir("/")
     print("   файлов в папке: %d" % len(rows))
     fn = cerberus.newest(rows, chain_id, "Stores")
-    if not fn:
+    if not fn and stores_cache_load(slug):
+        stores = stores_cache_load(slug)
+        print("   %s: файла магазинов сегодня нет — беру последний известный список (%d магазинов)" % (name, len(stores)))
+    elif not fn:
         locked = sum(1 for r in rows if cerberus.is_locked(r.get("fname", "")))
         if locked and locked == sum(1 for r in rows if r.get("type") == "file"):
             print("   %s: все %d файлов на сервере зашифрованы (.locked), читать нечего. "
@@ -230,9 +254,11 @@ def collect_cerberus(slug, a):
         else:
             print("   %s: не нашёл файл магазинов" % name)
         return [], None
-    print("   файл магазинов:", fn)
-    stores = parse_stores(decode_xml_bytes(cb.download(fn)))
-    print("   магазинов в файле:", len(stores))
+    else:
+        print("   файл магазинов:", fn)
+        stores = parse_stores(decode_xml_bytes(cb.download(fn)))
+        print("   магазинов в файле:", len(stores))
+        stores_cache_save(slug, stores)
 
     def get_rows(s):
         f = cerberus.newest(rows, chain_id, "PriceFull", s["num"])

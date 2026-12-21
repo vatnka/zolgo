@@ -109,7 +109,7 @@ private fun RecCard(app: AppState, r: SolveResult, o: Plan) {
         Text(app.t("basket"), color = z.muted, modifier = Modifier.padding(top = 2.dp))
         Text(money(o.basket), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = z.ink)
         Text(
-            "+ ${app.t("travel")} ${money(o.travel)} · " +
+            "${app.t("travel")} +${money(o.travel)} · " +
                 "${app.t("km", o.km.roundToInt())} · ${app.t("min", o.min.roundToInt())}",
             style = MaterialTheme.typography.bodySmall, color = z.muted,
         )

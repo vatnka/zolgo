@@ -56,7 +56,7 @@ struct ResultScreen: View {
             Text(Theme.money(o.basket))
                 .font(.system(size: 40, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.ink)
-            Text("+ \(app.t("travel")) \(Theme.money(o.travel)) · \(app.t("km", Int(o.km.rounded()))) · \(app.t("min", Int(o.min.rounded())))")
+            Text("\(app.t("travel")) +\(Theme.money(o.travel)) · \(app.t("km", Int(o.km.rounded()))) · \(app.t("min", Int(o.min.rounded())))")
                 .font(.footnote).foregroundStyle(.secondary)
             if let sv = r.savings {
                 if sv >= 1 {

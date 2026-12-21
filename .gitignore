@@ -14,3 +14,10 @@ __pycache__/
 *.pyc
 .DS_Store
 .claude/settings.local.json
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/assets/web/prices.json
+.kotlin/

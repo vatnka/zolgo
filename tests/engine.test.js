@@ -38,6 +38,17 @@ assert.strictEqual(mk(cart, { settings: { radiusKm: 0.1, car: "ev", ti: 0 } }).e
 const rNear = mk(cart, { settings: { radiusKm: 3, car: "petrol", ti: 1 } });
 assert(rNear.nStores <= r.nStores);
 
+// 4б. товар есть только в 12-м по удалённости магазине (в радиусе) — он должен найтись, а не уйти в «не найдено»
+(function () {
+  const st = [], it = { b: "W1", n: "אגוז מלך 200 גרם", m: "", q: "200 גרם", u: "גרם", p: {} };
+  for (let i = 0; i < 12; i++) st.push({ id: "s" + i, chain: "c", name: "S" + i, lat: home.lat + 0.001 * (i + 1), lon: home.lon });
+  it.p["s11"] = 20;
+  const rr = E.solve({ cart: [{ query: "", item: it, mode: "exact", qty: 1, key: "W1" }], items: [it], stores: st, aliases: ALIASES, home: home,
+    settings: { radiusKm: 15, car: "petrol", ti: 1 } });
+  assert.strictEqual(rr.rec.missing.length, 0, "дальний магазин в радиусе тоже учитывается");
+  assert.strictEqual(rr.rec.stores[0].store.id, "s11");
+})();
+
 // 5. дорогое время -> не больше магазинов, чем при дешёвом
 const cheapTime = mk(cart, { settings: { radiusKm: 15, car: "ev", ti: 0 } });
 const dearTime = mk(cart, { settings: { radiusKm: 15, car: "petrol", ti: 2 } });

@@ -7,7 +7,7 @@
   var COST_KM = { petrol: 0.6, hybrid: 0.35, ev: 0.25 };  // ₪ за км (ориентир)
   var HOUR = [20, 40, 70];                                  // ₪ за час: мало / средне / много
   var MIN_GAIN = 20;    // второй магазин рекомендуем, только если выигрыш не меньше (₪)
-  var MAX_STORES = 8;
+  var MAX_PAIR_STORES = 400;  // пары перебираем среди стольких ближайших (400 -> ~80 тыс. пар, доли секунды)
 
   function hav(a, b) {
     var t = Math.PI / 180;
@@ -188,9 +188,12 @@
     var s = o.settings, home = o.home;
     var cand = o.stores.map(function (st) { return { s: st, r: road(home, st) }; })
       .filter(function (x) { return x.r.km <= s.radiusKm; })
-      .sort(function (a, b) { return a.r.km - b.r.km; }).slice(0, MAX_STORES);
+      .sort(function (a, b) { return a.r.km - b.r.km; });
+    // Все магазины в радиусе: раньше брали только 8 ближайших, и товар из магазина в 2 км (9-го по счёту) шёл в «не найдено».
     if (!cand.length) return { empty: true };
     var lines = o.cart.map(function (l) { return { l: l, c: candidates(l, o.items, o.aliases) }; });
+    // лучшая цена каждой позиции в каждом магазине — один раз, дальше пары считаются по этой таблице
+    var tab = cand.map(function (x) { return lines.map(function (ln) { return bestIn(ln.c, x.s.id); }); });
     var perKm = COST_KM[s.car] || COST_KM.petrol, hour = HOUR[s.ti];
 
     function evalSet(idx) {
@@ -200,10 +203,10 @@
       else { var ab = road(set[0].s, set[1].s); km = set[0].r.km + ab.km + set[1].r.km; min = set[0].r.min + ab.min + set[1].r.min + 2 * STORE_MIN; }
       var out = set.map(function (x) { return { store: x.s, r: x.r, lines: [], sum: 0 }; });
       var basket = 0, missing = [];
-      lines.forEach(function (ln) {
+      lines.forEach(function (ln, li) {
         var bi = -1, bb = null;
         set.forEach(function (x, k) {
-          var b = bestIn(ln.c, x.s.id);
+          var b = tab[idx[k]][li];
           if (b && (!bb || b.price < bb.price)) { bb = b; bi = k; }
         });
         if (!bb) { missing.push(ln.l); return; }
@@ -216,15 +219,31 @@
     }
 
     var singles = cand.map(function (_, i) { return evalSet([i]); });
-    var all = singles.slice();
-    for (var i = 0; i < cand.length; i++) for (var j = i + 1; j < cand.length; j++) all.push(evalSet([i, j]));
     function rank(a, b) { return a.missing.length - b.missing.length || a.total - b.total; }
-    // для пары, где второй магазин ничего не взял, используется однокорзинный вариант
-    all = all.filter(function (x) { return x.stores.length > 0; });
     // ни одной позиции нет ни в одном магазине рядом: возвращаем план без магазинов, всё в «не найдено»
-    if (!all.length) return { rec: singles[0], alt: null, base: null, savings: null, altLacks: 0, nStores: cand.length };
-    var best = all.slice().sort(rank)[0];
+    var found = singles.filter(function (x) { return x.stores.length > 0; });
+    if (!found.length) return { rec: singles[0], alt: null, base: null, savings: null, altLacks: 0, nStores: cand.length };
     var bestSingle = singles.slice().sort(rank)[0];
+    // Пары: быстрый подсчёт (сколько нет + итог) без сборки плана; план собираем только для лучшей пары.
+    // Порядок и правило «строго лучше» — как у прежней сортировки: при равенстве выигрывает одиночный / более ранний.
+    var bm = bestSingle.missing.length, bt = bestSingle.total, bi2 = -1, bj2 = -1;
+    var np = Math.min(cand.length, MAX_PAIR_STORES), nl = lines.length;
+    for (var i = 0; i < np; i++) for (var j = i + 1; j < np; j++) {
+      var A = tab[i], B = tab[j], miss = 0, basket = 0, usedA = 0, usedB = 0;
+      for (var li = 0; li < nl; li++) {
+        var a = A[li], b = B[li];
+        if (!a && !b) { miss++; continue; }
+        var take = a && (!b || a.price <= b.price) ? a : b;
+        if (take === a) usedA = 1; else usedB = 1;
+        basket += take.price * lines[li].l.qty;
+      }
+      if (miss > bm) continue;
+      var ab = road(cand[i].s, cand[j].s);
+      var km = cand[i].r.km + ab.km + cand[j].r.km, min = cand[i].r.min + ab.min + cand[j].r.min + 2 * STORE_MIN;
+      var total = basket + km * perKm + min * hour / 60;
+      if (miss < bm || total < bt) { bm = miss; bt = total; bi2 = i; bj2 = j; }
+    }
+    var best = bi2 >= 0 ? evalSet([bi2, bj2]) : bestSingle;
     var rec = best, alt = null;
     if (best.stores.length > 1) {
       if (bestSingle.missing.length === best.missing.length && bestSingle.total - best.total < MIN_GAIN) rec = bestSingle;
